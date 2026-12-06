@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import platform
+import shutil
 import socket
 import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .adapters import BaseAdapter, create_adapter, create_demo_database
 from .analytics import analyze_messages, render_analysis_markdown
@@ -44,7 +48,7 @@ from .exporter import (
     save_export_file,
 )
 from .models import ExportFilter
-from .parsers import format_iso, format_timestamp, parse_date_boundary
+from .parsers import classify_file_extension, format_iso, format_timestamp, parse_date_boundary
 
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
     STATIC_DIR = Path(getattr(sys, "_MEIPASS")) / "wx_exporter" / "static"
@@ -151,13 +155,19 @@ def make_handler(state: AppState):
             self.end_headers()
             self.wfile.write(data)
 
-        def _send_file_range(self, file_path: Path, content_type: str) -> None:
+        def _send_file_range(
+            self,
+            file_path: Path,
+            content_type: str,
+            filename: Optional[str] = None,
+            inline: bool = False,
+        ) -> None:
             total = file_path.stat().st_size
             range_hdr = (self.headers.get("Range") or "").strip()
             start, end = 0, total - 1
             status = HTTPStatus.OK
 
-            if range_hdr.startswith("bytes="):
+            if range_hdr.startswith("bytes=") and total > 0:
                 spec = range_hdr[6:].split(",", 1)[0].strip()
                 if "-" in spec:
                     s_part, e_part = spec.split("-", 1)
@@ -181,6 +191,13 @@ def make_handler(state: AppState):
             self.send_header("Content-Type", content_type)
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(length))
+            if filename:
+                encoded = urllib.parse.quote(filename)
+                disp = "inline" if inline else "attachment"
+                self.send_header(
+                    "Content-Disposition",
+                    f"{disp}; filename=\"file\"; filename*=UTF-8''{encoded}",
+                )
             if status == HTTPStatus.PARTIAL_CONTENT:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
             self.end_headers()
@@ -415,6 +432,35 @@ def make_handler(state: AppState):
                 except MediaError as exc:
                     status = HTTPStatus.NOT_FOUND if exc.code == "thumb_not_found" else HTTPStatus.UNPROCESSABLE_ENTITY
                     self._send_json({"error": exc.message, "code": exc.code}, status)
+                except Exception as exc:
+                    self._send_json({"error": str(exc), "code": "media_error"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/media/file":
+                with state.lock:
+                    resolver = state.media_resolver
+                if resolver is None:
+                    self._send_json({"error": "请先连接数据源", "code": "not_connected"}, HTTPStatus.BAD_REQUEST)
+                    return
+                qs = urllib.parse.parse_qs(parsed.query)
+                try:
+                    fpath, dl_name = resolver.resolve_file(
+                        chat_id=(qs.get("chat_id", [""])[0]).strip(),
+                        timestamp=int((qs.get("ts", ["0"])[0]) or "0"),
+                        file_name=(qs.get("file_name", [""])[0]).strip(),
+                        file_ext=(qs.get("file_ext", [""])[0]).strip(),
+                        file_md5=(qs.get("file_md5", [""])[0]).strip(),
+                        file_size=int((qs.get("file_size", ["0"])[0]) or "0"),
+                        local_id=(qs.get("local_id", [""])[0]).strip(),
+                    )
+                    mime, _ = mimetypes.guess_type(dl_name)
+                    if not mime:
+                        mime = "application/octet-stream"
+                    want_preview = (qs.get("preview", ["0"])[0]).strip() == "1"
+                    inline = want_preview and mime == "application/pdf"
+                    self._send_file_range(fpath, mime, filename=dl_name, inline=inline)
+                except MediaError as exc:
+                    self._send_json({"error": exc.message, "code": exc.code}, HTTPStatus.NOT_FOUND)
                 except Exception as exc:
                     self._send_json({"error": str(exc), "code": "media_error"}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
@@ -702,7 +748,32 @@ def make_handler(state: AppState):
                 keyword=str(body.get("keyword") or ""),
                 exclude_system=bool(body.get("exclude_system", True)),
                 text_only=bool(body.get("text_only", False)),
+                file_only=bool(body.get("file_only", False)),
+                file_category=str(body.get("file_category") or "").strip().lower(),
             )
+
+        def _file_media_payload(self, m) -> Optional[Dict[str, object]]:
+            if m.media:
+                return m.media
+            if m.msg_type != "file":
+                return None
+            fname = (m.content or "").strip()
+            if fname.startswith("[文件:") and fname.endswith("]"):
+                fname = fname[4:-1].strip()
+            if not fname or fname == "[文件]":
+                return None
+            ext, cat = classify_file_extension("", fname)
+            return {
+                "kind": "file",
+                "chat_id": m.chat_id,
+                "timestamp": m.timestamp,
+                "local_id": m.msg_id,
+                "file_name": fname,
+                "file_ext": ext,
+                "file_cat": cat,
+                "file_size": 0,
+                "file_md5": "",
+            }
 
         def _handle_preview(self, body: Dict[str, object]) -> None:
             with state.lock:
@@ -727,7 +798,7 @@ def make_handler(state: AppState):
                         "msg_type": m.msg_type,
                         "content": m.content,
                         "quote": m.quote,
-                        "media": m.media,
+                        "media": self._file_media_payload(m),
                     }
                     for m in preview_slice
                 ]
@@ -759,9 +830,62 @@ def make_handler(state: AppState):
             except Exception as exc:
                 self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
+        def _collect_bundled_files(
+            self,
+            resolver: Optional[MediaResolver],
+            msgs,
+        ) -> Tuple[List[Tuple[Path, str]], List[str]]:
+            found: List[Tuple[Path, str]] = []
+            missing: List[str] = []
+            used_names: Dict[str, int] = {}
+            for m in msgs:
+                if m.msg_type != "file":
+                    continue
+                meta = self._file_media_payload(m) or {}
+                fname = str(meta.get("file_name") or "").strip()
+                if not fname:
+                    continue
+                if resolver is None:
+                    missing.append(fname)
+                    continue
+                try:
+                    src_path, dl_name = resolver.resolve_file(
+                        chat_id=str(meta.get("chat_id") or m.chat_id),
+                        timestamp=int(meta.get("timestamp") or m.timestamp or 0),
+                        file_name=fname,
+                        file_ext=str(meta.get("file_ext") or ""),
+                        file_md5=str(meta.get("file_md5") or ""),
+                        file_size=int(meta.get("file_size") or 0),
+                        local_id=str(meta.get("local_id") or m.msg_id),
+                    )
+                    safe_base = Path(dl_name).name or "attachment"
+                    cnt = used_names.get(safe_base, 0) + 1
+                    used_names[safe_base] = cnt
+                    arcname = safe_base if cnt == 1 else f"{Path(safe_base).stem}_{cnt}{Path(safe_base).suffix}"
+                    found.append((src_path, arcname))
+                except MediaError:
+                    missing.append(fname)
+            return found, missing
+
+        def _build_bundle_manifest(self, found: List[Tuple[Path, str]], missing: List[str]) -> str:
+            lines = [
+                f"已打包本机文件数量：{len(found)} 个",
+                f"未找到本地实体数量：{len(missing)} 个",
+                "",
+            ]
+            if found:
+                lines.append("【已打包文件（位于 files/ 目录）】")
+                lines.extend(f"- files/{arc}" for _, arc in found)
+                lines.append("")
+            if missing:
+                lines.append("【未找到本地实体的文件（通常因当年未在电脑版微信点击下载接收）】")
+                lines.extend(f"- {nm}" for nm in missing)
+            return "\n".join(lines) + "\n"
+
         def _handle_export(self, body: Dict[str, object]) -> None:
             with state.lock:
                 adapter = state.adapter
+                resolver = state.media_resolver
             if adapter is None:
                 self._send_json({"error": "请先连接数据源"}, HTTPStatus.BAD_REQUEST)
                 return
@@ -769,10 +893,65 @@ def make_handler(state: AppState):
                 flt = self._build_filter(body)
                 fmt = str(body.get("format") or "txt")
                 mode = str(body.get("mode") or "download")  # "download" | "save"
+                include_files = bool(body.get("include_files", False))
                 raw_msgs = adapter.load_messages(flt.chat_id, flt.start_ts, flt.end_ts)
                 msgs = filter_and_dedup_messages(raw_msgs, flt)
                 chat_name = adapter.get_chat_name(flt.chat_id)
                 content, ext, mime = render_export(msgs, chat_name, fmt, flt)
+
+                parts = [safe_filename(chat_name)]
+                if flt.sender_query:
+                    parts.append(safe_filename(flt.sender_query))
+                if flt.start_ts:
+                    parts.append(format_timestamp(flt.start_ts, "%Y%m%d"))
+                if flt.end_ts:
+                    parts.append(format_timestamp(flt.end_ts, "%Y%m%d"))
+                base_name = "_".join(parts)
+
+                if include_files:
+                    found_files, missing_files = self._collect_bundled_files(resolver, msgs)
+                    manifest_txt = self._build_bundle_manifest(found_files, missing_files)
+                    if mode == "save":
+                        out_dir_str = str(body.get("output_dir") or "").strip()
+                        out_dir = Path(out_dir_str).expanduser() if out_dir_str else state.exports_dir
+                        bundle_dir = out_dir / f"{base_name}_含附件"
+                        bundle_dir.mkdir(parents=True, exist_ok=True)
+                        (bundle_dir / f"{base_name}.{ext}").write_text(content, encoding="utf-8")
+                        (bundle_dir / "README_附件清单.txt").write_text(manifest_txt, encoding="utf-8")
+                        if found_files:
+                            files_sub = bundle_dir / "files"
+                            files_sub.mkdir(parents=True, exist_ok=True)
+                            for src_path, arcname in found_files:
+                                shutil.copy2(src_path, files_sub / arcname)
+                        self._send_json(
+                            {
+                                "ok": True,
+                                "saved_path": str(bundle_dir),
+                                "count": len(msgs),
+                                "bundled_files": len(found_files),
+                                "missing_files": len(missing_files),
+                            }
+                        )
+                        return
+
+                    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tf:
+                        tmp_zip = Path(tf.name)
+                    try:
+                        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                            zf.writestr(f"{base_name}.{ext}", content.encode("utf-8"))
+                            zf.writestr("README_附件清单.txt", manifest_txt.encode("utf-8"))
+                            for src_path, arcname in found_files:
+                                zf.write(src_path, arcname=f"files/{arcname}")
+                        zip_bytes = tmp_zip.read_bytes()
+                    finally:
+                        tmp_zip.unlink(missing_ok=True)
+                    self._send_bytes(
+                        zip_bytes,
+                        "application/zip",
+                        HTTPStatus.OK,
+                        filename=f"{base_name}_含附件.zip",
+                    )
+                    return
 
                 if mode == "save":
                     out_dir_str = str(body.get("output_dir") or "").strip()
@@ -787,14 +966,7 @@ def make_handler(state: AppState):
                     )
                     return
 
-                parts = [safe_filename(chat_name)]
-                if flt.sender_query:
-                    parts.append(safe_filename(flt.sender_query))
-                if flt.start_ts:
-                    parts.append(format_timestamp(flt.start_ts, "%Y%m%d"))
-                if flt.end_ts:
-                    parts.append(format_timestamp(flt.end_ts, "%Y%m%d"))
-                filename = "_".join(parts) + f".{ext}"
+                filename = f"{base_name}.{ext}"
                 self._send_bytes(content.encode("utf-8"), mime, HTTPStatus.OK, filename=filename)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)

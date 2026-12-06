@@ -82,6 +82,8 @@ class ExportFilter:
     keyword: str = ""
     exclude_system: bool = True
     text_only: bool = False  # 仅保留纯文字和引用回复，剔除 [图片]/[语音] 等占位
+    file_only: bool = False  # 仅保留文件消息
+    file_category: str = ""  # 文件分类："" | word | pdf | excel | ppt | archive | other
 
 
 @dataclass

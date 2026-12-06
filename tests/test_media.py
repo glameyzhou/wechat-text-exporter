@@ -12,6 +12,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from datetime import datetime
 from email.message import Message
 from pathlib import Path
@@ -22,7 +23,11 @@ from wx_exporter.media_resolver import (
     decrypt_wechat_dat_bytes,
     derive_v2_xor_from_thumbs,
 )
-from wx_exporter.parsers import decompress_wcdb_content, parse_wechat_content
+from wx_exporter.parsers import (
+    decompress_wcdb_content,
+    extract_media_metadata,
+    parse_wechat_content,
+)
 from wx_exporter.web_ui import AppState, _attach_adapter, make_handler
 from wx_exporter.adapters import create_adapter
 
@@ -272,6 +277,129 @@ class MediaPreviewTest(unittest.TestCase):
         self.assertEqual(hd.get("Content-Type"), "video/mp4")
         self.assertEqual(hd.get("Content-Range"), f"bytes 0-15/{len(fake_mp4)}")
         self.assertEqual(raw, fake_mp4[:16])
+
+    def test_file_card_metadata_filter_download_and_bundle_export(self) -> None:
+        # 1. 验证 Word/PDF/Excel/PPT 元数据提取
+        pdf_xml = (
+            "<msg><appmsg><type>6</type><title>项目方案.pdf</title>"
+            "<appattach><totallen>2048</totallen><fileext>pdf</fileext></appattach>"
+            "<md5>a1b2c3d4e5f60718293a4b5c6d7e8f90</md5></appmsg></msg>"
+        )
+        docx_xml = (
+            "<msg><appmsg><type>6</type><title>周报模板.docx</title>"
+            "<appattach><totallen>4096</totallen><fileext>docx</fileext></appattach></appmsg></msg>"
+        )
+        m_pdf = extract_media_metadata(pdf_xml, 49)
+        self.assertIsNotNone(m_pdf)
+        self.assertEqual(m_pdf["kind"], "file")
+        self.assertEqual(m_pdf["file_cat"], "pdf")
+        self.assertEqual(m_pdf["file_size"], 2048)
+
+        m_docx = extract_media_metadata(docx_xml, 49)
+        self.assertEqual(m_docx["file_cat"], "word")
+        self.assertEqual(m_docx["file_ext"], "docx")
+
+        # 2. 构造完整 4.x SQLite + 本地 msg/file 文件实体验证过滤、下载与打包导出
+        acc_root = self.root / "wxid_files_demo"
+        dec_dir = self.root / "decrypted_cache"
+        msg_db = dec_dir / "message" / "message_0.db"
+        contact_db = dec_dir / "contact" / "contact.db"
+        msg_db.parent.mkdir(parents=True, exist_ok=True)
+        contact_db.parent.mkdir(parents=True, exist_ok=True)
+
+        chat_id = "group_docs@chatroom"
+        chat_hash = hashlib.md5(chat_id.encode("utf-8")).hexdigest()
+        ts = int(datetime(2026, 12, 6, 15, 0, 0).timestamp())
+        ym = datetime.fromtimestamp(ts).strftime("%Y-%m")
+
+        pdf_bytes = b"%PDF-1.4\n%Demo PDF file payload\n"
+        file_dir = acc_root / "msg" / "file" / ym
+        file_dir.mkdir(parents=True, exist_ok=True)
+        (file_dir / "项目方案.pdf").write_bytes(pdf_bytes)
+
+        with sqlite3.connect(contact_db) as conn:
+            conn.execute("CREATE TABLE contact (username TEXT, nick_name TEXT, remark TEXT)")
+            conn.execute("INSERT INTO contact VALUES (?, ?, ?)", (chat_id, "资料群", ""))
+            conn.commit()
+
+        with sqlite3.connect(msg_db) as conn:
+            conn.execute("CREATE TABLE Name2Id (rowid INTEGER PRIMARY KEY, user_name TEXT)")
+            conn.execute("INSERT INTO Name2Id VALUES (1, ?)", (chat_id,))
+            conn.execute(
+                f"CREATE TABLE Msg_{chat_hash} ("
+                "local_id INTEGER PRIMARY KEY, server_id INTEGER, local_type INTEGER, "
+                "sort_seq INTEGER, real_sender_id INTEGER, create_time INTEGER, "
+                "status INTEGER, message_content TEXT, packed_info_data BLOB)"
+            )
+            conn.execute(f"INSERT INTO Msg_{chat_hash} VALUES (1, 101, 1, 1, 1, ?, 2, '请查收文档', NULL)", (ts,))
+            conn.execute(f"INSERT INTO Msg_{chat_hash} VALUES (2, 102, 49, 2, 1, ?, 2, ?, NULL)", (ts + 1, pdf_xml))
+            conn.execute(f"INSERT INTO Msg_{chat_hash} VALUES (3, 103, 49, 3, 1, ?, 2, ?, NULL)", (ts + 2, docx_xml))
+            conn.commit()
+
+        state = AppState(self.root)
+        adapter = create_adapter("sqlite", str(dec_dir))
+        _attach_adapter(state, adapter, source_dir=str(acc_root / "db_storage"))
+        handler_cls = make_handler(state)
+
+        def call(method: str, path: str, body=None):
+            raw_body = json.dumps(body).encode("utf-8") if body is not None else b""
+            headers = Message()
+            headers["Content-Length"] = str(len(raw_body))
+            headers["Content-Type"] = "application/json"
+            h = handler_cls.__new__(handler_cls)
+            h.path = path
+            h.headers = headers
+            h.rfile = io.BytesIO(raw_body)
+            h.wfile = io.BytesIO()
+            h.status_code = 0
+            h.sent_headers = {}
+            h.send_response = lambda code, _m=None: setattr(h, "status_code", int(code))
+            h.send_header = lambda k, v: h.sent_headers.__setitem__(k, v)
+            h.end_headers = lambda: None
+            if method == "GET":
+                h.do_GET()
+            else:
+                h.do_POST()
+            return h.status_code, h.sent_headers, h.wfile.getvalue()
+
+        # 按 file_category="pdf" 筛选
+        st, _, raw = call("POST", "/api/preview", {"chat_id": chat_id, "file_only": True, "file_category": "pdf"})
+        self.assertEqual(st, 200)
+        prev = json.loads(raw.decode("utf-8"))
+        self.assertEqual(prev["stats"]["total_messages"], 1)
+        self.assertEqual(prev["messages"][0]["media"]["file_name"], "项目方案.pdf")
+
+        # 预览与下载存在的文件实体（PDF inline / attachment）
+        st, hd, raw = call("GET", f"/api/media/file?chat_id={chat_id}&ts={ts+1}&file_name=%E9%A1%B9%E7%9B%AE%E6%96%B9%E6%A1%88.pdf&preview=1")
+        self.assertEqual(st, 200)
+        self.assertEqual(hd.get("Content-Type"), "application/pdf")
+        self.assertIn("inline", hd.get("Content-Disposition", ""))
+        self.assertEqual(raw, pdf_bytes)
+
+        # 未下载的 docx 应返回 404 + file_not_found
+        st, _, raw = call("GET", f"/api/media/file?chat_id={chat_id}&ts={ts+2}&file_name=%E5%91%A8%E6%8A%A5%E6%A8%A1%E6%9D%BF.docx")
+        self.assertEqual(st, 404)
+        self.assertEqual(json.loads(raw.decode("utf-8"))["code"], "file_not_found")
+
+        # 带附件打包导出 ZIP（1 个存在 + 1 个未下载缺失清单）
+        st, hd, raw = call("POST", "/api/export", {"chat_id": chat_id, "format": "txt", "mode": "download", "include_files": True})
+        self.assertEqual(st, 200)
+        self.assertEqual(hd.get("Content-Type"), "application/zip")
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            names = zf.namelist()
+            self.assertIn("files/项目方案.pdf", names)
+            self.assertIn("README_附件清单.txt", names)
+            self.assertEqual(zf.read("files/项目方案.pdf"), pdf_bytes)
+            manifest = zf.read("README_附件清单.txt").decode("utf-8")
+            self.assertIn("周报模板.docx", manifest)
+
+        # 保存带附件到本地 exports/
+        st, _, raw = call("POST", "/api/export", {"chat_id": chat_id, "format": "txt", "mode": "save", "include_files": True})
+        self.assertEqual(st, 200)
+        save_res = json.loads(raw.decode("utf-8"))
+        self.assertEqual(save_res["bundled_files"], 1)
+        self.assertEqual(save_res["missing_files"], 1)
+        self.assertTrue((Path(save_res["saved_path"]) / "files" / "项目方案.pdf").is_file())
 
 
 if __name__ == "__main__":

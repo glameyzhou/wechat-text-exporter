@@ -11,16 +11,28 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 
 from .models import ChatMessage, ExportFilter, ExportStats
-from .parsers import format_iso, format_timestamp
+from .parsers import classify_file_extension, format_iso, format_timestamp
+
+
+def _message_file_category(msg: ChatMessage) -> str:
+    if msg.media and msg.media.get("file_cat"):
+        return str(msg.media["file_cat"])
+    name = msg.content.strip()
+    if name.startswith("[文件:") and name.endswith("]"):
+        name = name[4:-1].strip()
+    _, cat = classify_file_extension("", name)
+    return cat
 
 
 def filter_and_dedup_messages(
     messages: Iterable[ChatMessage],
     flt: ExportFilter,
 ) -> List[ChatMessage]:
-    """按时间、发言人、关键词、消息类型过滤并去重，按时间升序排列。"""
+    """按时间、发言人、关键词、消息类型与文件类别过滤并去重，按时间升序排列。"""
     sender_kw = flt.sender_query.strip().lower()
     text_kw = flt.keyword.strip().lower()
+    file_cat_req = (flt.file_category or "").strip().lower()
+    want_file_only = bool(flt.file_only or file_cat_req)
 
     seen_keys = set()
     result: List[ChatMessage] = []
@@ -34,6 +46,11 @@ def filter_and_dedup_messages(
             continue
         if flt.text_only and msg.msg_type not in ("text", "quote"):
             continue
+        if want_file_only:
+            if msg.msg_type != "file":
+                continue
+            if file_cat_req and _message_file_category(msg) != file_cat_req:
+                continue
         if sender_kw:
             haystack = f"{msg.sender_name} {msg.sender_id}".lower()
             if sender_kw not in haystack:

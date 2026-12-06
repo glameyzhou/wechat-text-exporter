@@ -1059,3 +1059,129 @@ class MediaResolver:
             return raw, mime
         v2_key, v2_xor = self._get_v2_credentials()
         return decrypt_wechat_dat_bytes(raw, v2_aes_key=v2_key, v2_xor_key=v2_xor)
+
+    def resolve_file(
+        self,
+        chat_id: str,
+        timestamp: int = 0,
+        file_name: str = "",
+        file_ext: str = "",
+        file_md5: str = "",
+        file_size: int = 0,
+        local_id: str = "",
+    ) -> Tuple[Path, str]:
+        """定位本机微信接收/发送的文件实体（Word/PDF/Excel/PPT/ZIP 等）。"""
+        safe_name = Path(file_name).name if file_name else ""
+        if safe_name and file_ext and not safe_name.lower().endswith(f".{file_ext.lower()}") and "." not in safe_name:
+            safe_name = f"{safe_name}.{file_ext.lstrip('.')}"
+
+        # 1. iPhone 本地未加密备份
+        if self.ios_backup_dir and (self.ios_backup_dir / "Manifest.db").is_file() and safe_name:
+            try:
+                with sqlite3.connect(f"file:{self.ios_backup_dir / 'Manifest.db'}?mode=ro", uri=True) as conn:
+                    rows = conn.execute(
+                        "SELECT fileID FROM Files WHERE domain LIKE '%tencent.xin%' AND relativePath LIKE ? LIMIT 10",
+                        (f"%/{safe_name}",),
+                    ).fetchall()
+                    for (fid_val,) in rows:
+                        fid = str(fid_val)
+                        cand = self.ios_backup_dir / fid[:2] / fid
+                        if cand.is_file():
+                            return cand, safe_name
+            except sqlite3.Error:
+                pass
+
+        acc = self.infer_account_root()
+        if acc is None:
+            raise MediaError("file_not_found", "未找到微信本地账号数据目录，无法读取文件实体")
+
+        # 2. 通过 hardlink.db (file_hardlink_info_v4) 精确查找
+        if self.decrypted_dir:
+            md5_low = (file_md5 or "").strip().lower()
+            for hl_db in self.decrypted_dir.rglob("hardlink.db"):
+                try:
+                    with sqlite3.connect(f"file:{hl_db}?mode=ro", uri=True) as conn:
+                        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                        if "file_hardlink_info_v4" not in tables or "dir2id" not in tables:
+                            continue
+                        rows = []
+                        if md5_low:
+                            rows = conn.execute(
+                                """
+                                SELECT d1.username, COALESCE(d2.username, ''), f.file_name
+                                FROM file_hardlink_info_v4 f
+                                LEFT JOIN dir2id d1 ON f.dir1 = d1.rowid
+                                LEFT JOIN dir2id d2 ON f.dir2 = d2.rowid
+                                WHERE f.md5 = ? LIMIT 5
+                                """,
+                                (md5_low,),
+                            ).fetchall()
+                        if not rows and safe_name:
+                            rows = conn.execute(
+                                """
+                                SELECT d1.username, COALESCE(d2.username, ''), f.file_name
+                                FROM file_hardlink_info_v4 f
+                                LEFT JOIN dir2id d1 ON f.dir1 = d1.rowid
+                                LEFT JOIN dir2id d2 ON f.dir2 = d2.rowid
+                                WHERE f.file_name = ? LIMIT 5
+                                """,
+                                (safe_name,),
+                            ).fetchall()
+                        for u1, u2, fname in rows:
+                            fname_str = str(fname or safe_name)
+                            u1_str = str(u1 or "")
+                            u2_str = str(u2 or "")
+                            for base in (acc / "msg" / "file", acc / "msg" / "attach", acc / "FileStorage" / "File"):
+                                for rel in (
+                                    Path(u1_str) / fname_str if u1_str else Path(fname_str),
+                                    Path(u1_str) / u2_str / fname_str if (u1_str and u2_str) else Path(fname_str),
+                                ):
+                                    cand = base / rel
+                                    if cand.is_file():
+                                        return cand, safe_name or cand.name
+                except sqlite3.Error:
+                    continue
+
+        # 3. 扫描本机微信 4.x / 3.x 文件目录
+        if safe_name:
+            chat_hash = hashlib.md5(chat_id.encode("utf-8")).hexdigest() if chat_id else ""
+            ym = datetime.fromtimestamp(timestamp).strftime("%Y-%m") if timestamp > 0 else ""
+            search_dirs: List[Path] = []
+            roots = [
+                acc / "msg" / "file",
+                acc / "FileStorage" / "File",
+            ]
+            if chat_hash:
+                roots.append(acc / "msg" / "attach" / chat_hash)
+
+            for root in roots:
+                if not root.is_dir():
+                    continue
+                if ym:
+                    for cand_d in (root / ym, root / ym / "File"):
+                        if cand_d.is_dir() and cand_d not in search_dirs:
+                            search_dirs.append(cand_d)
+                for child in sorted(root.iterdir(), reverse=True):
+                    if not child.is_dir():
+                        continue
+                    for cand_d in (child, child / "File"):
+                        if cand_d.is_dir() and cand_d not in search_dirs:
+                            search_dirs.append(cand_d)
+                if root not in search_dirs:
+                    search_dirs.append(root)
+
+            stem = Path(safe_name).stem
+            suffix = Path(safe_name).suffix
+            name_candidates = [safe_name] + [f"{stem}({n}){suffix}" for n in range(1, 6)]
+            for d in search_dirs:
+                for nm in name_candidates:
+                    cand = d / nm
+                    if cand.is_file():
+                        if file_size > 0 and cand.stat().st_size != file_size and nm != safe_name:
+                            continue
+                        return cand, safe_name
+
+        raise MediaError(
+            "file_not_found",
+            "未在本机微信目录找到该文件实体（可能当年未在电脑微信中点击下载，或原文件已被清理）",
+        )

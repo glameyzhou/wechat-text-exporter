@@ -378,6 +378,36 @@
       padding: 9px 12px; border-radius: 10px;
       background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12.5px;
     }
+    .media-caveat-bar {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 8px 12px; border-radius: 10px;
+      background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; font-size: 12px; line-height: 1.5;
+    }
+    .bubble-file-card {
+      display: flex; align-items: center; gap: 10px;
+      min-width: 220px; max-width: 320px;
+      background: rgba(255,255,255,0.88); border: 1px solid rgba(15,23,42,0.1);
+      border-radius: 10px; padding: 8px 10px; text-align: left;
+    }
+    .bubble-file-badge {
+      flex-shrink: 0; width: 38px; height: 42px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: #fff; letter-spacing: 0.3px;
+    }
+    .cat-word { background: #2563eb; }
+    .cat-pdf { background: #dc2626; }
+    .cat-excel { background: #16a34a; }
+    .cat-ppt { background: #ea580c; }
+    .cat-archive { background: #7c3aed; }
+    .cat-other { background: #475569; }
+    .bubble-file-info { flex: 1; min-width: 0; }
+    .bubble-file-name {
+      font-size: 13px; font-weight: 600; color: #111827;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .bubble-file-meta { font-size: 11.5px; color: #64748b; margin-top: 2px; }
+    .bubble-file-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .bubble-file-note { font-size: 11.5px; color: #b45309; margin-top: 4px; }
     .img-modal {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.84);
       display: grid; place-items: center; z-index: 200; padding: 24px; cursor: zoom-out;
@@ -595,8 +625,20 @@
               <input id="excludeSystem" type="checkbox" checked onchange="loadPreview()" /> 过滤撤回/进群提示
             </label>
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-              <input id="textOnly" type="checkbox" onchange="loadPreview()" /> 仅保留纯文字
+              <input id="textOnly" type="checkbox" onchange="onTextOnlyChange()" /> 仅保留纯文字
             </label>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input id="fileOnly" type="checkbox" onchange="onFileOnlyChange()" /> 仅看文件
+            </label>
+            <select id="fileCategoryFilter" onchange="onFileCatChange()" style="height:30px;font-size:12.5px;padding:0 8px;">
+              <option value="">全部文件类型</option>
+              <option value="word">Word (.doc/.docx)</option>
+              <option value="pdf">PDF (.pdf)</option>
+              <option value="excel">Excel (.xls/.xlsx)</option>
+              <option value="ppt">PPT (.ppt/.pptx)</option>
+              <option value="archive">压缩包 (.zip/.rar)</option>
+              <option value="other">其他文件</option>
+            </select>
           </div>
         </div>
       </div>
@@ -614,6 +656,10 @@
           <button class="btn-secondary" onclick="exportFile('md', 'download')">Markdown</button>
           <button class="btn-secondary btn-sm" style="margin-left:auto;" onclick="exportFile('jsonl', 'save')">保存到本机数据目录</button>
         </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:#065f46;cursor:pointer;">
+          <input id="includeFilesExport" type="checkbox" />
+          导出时一并打包本地文件实体（Word / PDF / Excel / PPT 等；下载为 ZIP，保存时一并归档到目录）
+        </label>
       </div>
 
       <!-- 概览统计 -->
@@ -656,6 +702,11 @@
           <input id="v2KeyInput" type="text" style="height:30px;min-width:190px;font-size:12.5px;" placeholder="输入数字 UIN 或 16 位图片密钥" />
           <button class="btn-soft btn-sm" style="height:30px;" onclick="autoDetectV2ImageKey()">🔍 自动探测</button>
           <button class="btn-primary btn-sm" style="height:30px;" onclick="saveV2ImageKey()">解锁图片</button>
+        </div>
+
+        <div id="mediaCaveatBar" class="media-caveat-bar">
+          <span>ⓘ</span>
+          <span><b>媒体与文件本地缓存说明：</b>聊天记录中的 <b>文件（Word / PDF / Excel / PPT）</b> 与 <b>图片 / 语音 / 视频</b>，仅在当年通过电脑版微信点击加载或下载保存到本机后，硬盘上才有对应实体文件；未在电脑端点击下载过的历史内容仅保留文字占位提示，无法预览、播放或打包导出。</span>
         </div>
 
         <div id="speakersBar" class="speakers-bar"></div>
@@ -1255,6 +1306,8 @@
       if (document.getElementById("senderFilter").value.trim()) count++;
       if (document.getElementById("keywordFilter").value.trim()) count++;
       if (document.getElementById("textOnly").checked) count++;
+      if (document.getElementById("fileOnly").checked) count++;
+      if (document.getElementById("fileCategoryFilter").value) count++;
       const isOpen = !drawer.classList.contains("hidden");
       const arrow = isOpen ? "▴" : "▾";
       btn.textContent = count > 0 ? `🔍 搜索筛选 (${count}) ${arrow}` : `🔍 搜索筛选 ${arrow}`;
@@ -1280,6 +1333,33 @@
       }
     }
 
+    function onTextOnlyChange() {
+      if (document.getElementById("textOnly").checked) {
+        document.getElementById("fileOnly").checked = false;
+        document.getElementById("fileCategoryFilter").value = "";
+      }
+      loadPreview();
+    }
+
+    function onFileOnlyChange() {
+      const checked = document.getElementById("fileOnly").checked;
+      if (checked) {
+        document.getElementById("textOnly").checked = false;
+      } else {
+        document.getElementById("fileCategoryFilter").value = "";
+      }
+      loadPreview();
+    }
+
+    function onFileCatChange() {
+      const cat = document.getElementById("fileCategoryFilter").value;
+      if (cat) {
+        document.getElementById("fileOnly").checked = true;
+        document.getElementById("textOnly").checked = false;
+      }
+      loadPreview();
+    }
+
     function resetFilters() {
       document.getElementById("startDate").value = "";
       document.getElementById("endDate").value = "";
@@ -1287,6 +1367,8 @@
       document.getElementById("keywordFilter").value = "";
       document.getElementById("excludeSystem").checked = true;
       document.getElementById("textOnly").checked = false;
+      document.getElementById("fileOnly").checked = false;
+      document.getElementById("fileCategoryFilter").value = "";
       updateSearchBadge();
       loadPreview();
     }
@@ -1300,6 +1382,8 @@
         keyword: document.getElementById("keywordFilter").value.trim(),
         exclude_system: document.getElementById("excludeSystem").checked,
         text_only: document.getElementById("textOnly").checked,
+        file_only: document.getElementById("fileOnly").checked,
+        file_category: document.getElementById("fileCategoryFilter").value,
       };
     }
 
@@ -1373,6 +1457,21 @@
       return params.toString();
     }
 
+    function formatFileSize(bytes) {
+      const n = Number(bytes || 0);
+      if (!n || n <= 0) return "未知大小";
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    }
+
+    function fileBadgeLabel(cat, ext) {
+      const labels = { word: "WORD", pdf: "PDF", excel: "XLSX", ppt: "PPT", archive: "ZIP" };
+      if (labels[cat]) return labels[cat];
+      return ext ? ext.slice(0, 4).toUpperCase() : "FILE";
+    }
+
     function renderBubbleBody(m, idx) {
       if (m.msg_type === "image" && m.media && (m.media.file_md5 || m.media.xml_md5 || m.media.local_id)) {
         const qs = buildMediaQuery(m.media);
@@ -1404,7 +1503,68 @@
           </div>
         `;
       }
+      if (m.msg_type === "file") {
+        const meta = m.media || { kind: "file", file_name: (m.content || "").replace(/^\[文件:\s*|\]$/g, ""), file_ext: "", file_cat: "other", file_size: 0 };
+        const fname = meta.file_name || m.content || "未命名文件";
+        const cat = meta.file_cat || "other";
+        const ext = (meta.file_ext || "").toLowerCase();
+        const badge = fileBadgeLabel(cat, ext);
+        const qs = buildMediaQuery(meta);
+        const pdfBtn = ext === "pdf" && qs
+          ? `<button class="bubble-voice-btn" onclick="downloadChatFile(${idx}, '${escapeAttr(qs)}', '${escapeAttr(fname)}', true, this)">👁 预览 PDF</button>`
+          : "";
+        const dlBtn = qs
+          ? `<button class="bubble-voice-btn" onclick="downloadChatFile(${idx}, '${escapeAttr(qs)}', '${escapeAttr(fname)}', false, this)">⬇ 下载原文件</button>`
+          : "";
+        return `
+          <div class="bubble-file-card">
+            <div class="bubble-file-badge cat-${escapeAttr(cat)}">${escapeHtml(badge)}</div>
+            <div class="bubble-file-info">
+              <div class="bubble-file-name" title="${escapeAttr(fname)}">${escapeHtml(fname)}</div>
+              <div class="bubble-file-meta">${escapeHtml(ext ? ext.toUpperCase() : "文件")} · ${escapeHtml(formatFileSize(meta.file_size))}</div>
+              <div class="bubble-file-actions">${dlBtn}${pdfBtn}</div>
+              <div id="fileNote_${idx}" class="bubble-file-note hidden"></div>
+            </div>
+          </div>
+        `;
+      }
       return escapeHtml(m.content);
+    }
+
+    async function downloadChatFile(idx, qs, filename, previewInline, btn) {
+      const note = document.getElementById(`fileNote_${idx}`);
+      const origText = btn ? btn.textContent : "";
+      if (btn) { btn.disabled = true; btn.textContent = "查找中..."; }
+      try {
+        const url = `/api/media/file?${qs}${previewInline ? "&preview=1" : ""}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || "未找到该本地文件");
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        if (previewInline) {
+          window.open(blobUrl, "_blank");
+        } else {
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = filename || "wechat_file";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast(`已下载：${filename}`);
+        }
+        if (note) { note.classList.add("hidden"); note.textContent = ""; }
+      } catch (err) {
+        if (note) {
+          note.textContent = "本机未找到原文件（可能未在电脑微信点击下载）";
+          note.classList.remove("hidden");
+        }
+        showToast(err.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+      }
     }
 
     async function hydratePreviewImages() {
@@ -1692,16 +1852,20 @@
         showToast("请先在左侧选择一个群聊或好友", true);
         return;
       }
+      const includeFiles = Boolean(document.getElementById("includeFilesExport")?.checked);
       try {
         const res = await fetch("/api/export", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...currentFilterPayload(), format, mode }),
+          body: JSON.stringify({ ...currentFilterPayload(), format, mode, include_files: includeFiles }),
         });
         if (mode === "save") {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "保存失败");
-          showToast(`已导出 ${data.count} 条记录到：${data.saved_path}`);
+          const extra = includeFiles
+            ? `（附带本机文件 ${data.bundled_files || 0} 个，未找到 ${data.missing_files || 0} 个）`
+            : "";
+          showToast(`已导出 ${data.count} 条记录${extra}到：${data.saved_path}`);
           return;
         }
         if (!res.ok) {
@@ -1713,7 +1877,7 @@
         const a = document.createElement("a");
         a.href = url;
         const safeName = (selectedChatName || "wechat_export").replace(/[\\/:*?"<>|]/g, "_");
-        a.download = `${safeName}.${format}`;
+        a.download = includeFiles ? `${safeName}_含附件.zip` : `${safeName}.${format}`;
         document.body.appendChild(a);
         a.click();
         a.remove();

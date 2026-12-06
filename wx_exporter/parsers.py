@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple
 
 _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
@@ -110,12 +111,93 @@ def decompress_wcdb_content(raw_content: object) -> str:
     return data.decode("utf-8", errors="ignore")
 
 
+FILE_CATEGORY_EXTS: Dict[str, set] = {
+    "word": {"doc", "docx", "wps", "rtf"},
+    "pdf": {"pdf"},
+    "excel": {"xls", "xlsx", "xlsm", "csv", "et"},
+    "ppt": {"ppt", "pptx", "dps"},
+    "archive": {"zip", "rar", "7z", "tar", "gz", "tgz"},
+    "text": {"txt", "md", "json", "jsonl", "log"},
+}
+
+
+def classify_file_extension(ext: str = "", filename: str = "") -> Tuple[str, str]:
+    """根据后缀或文件名返回 `(标准后缀, 文件分类)`，分类取值：word/pdf/excel/ppt/archive/other。"""
+    clean_ext = (ext or "").strip().lstrip(".").lower()
+    if not clean_ext and filename:
+        clean_ext = Path(filename.strip()).suffix.lstrip(".").lower()
+    for cat, exts in FILE_CATEGORY_EXTS.items():
+        if clean_ext in exts:
+            return clean_ext, ("other" if cat == "text" else cat)
+    return clean_ext, "other"
+
+
+def _parse_file_appmsg_meta(
+    raw_text: str,
+    packed_info_data: Optional[bytes] = None,
+) -> Optional[Dict[str, object]]:
+    """提取微信文件消息（type 49, appmsg/type=6）的名称、扩展名、大小与 MD5。"""
+    text = (raw_text or "").strip()
+    if not text:
+        return None
+    title = ""
+    file_ext = ""
+    file_size = 0
+    file_md5 = ""
+
+    if text.startswith("<"):
+        try:
+            root = ET.fromstring(text)
+            appmsg = root.find("appmsg") if root.tag != "appmsg" else root
+            if appmsg is not None and _safe_xml_text(appmsg, "type") == "6":
+                title = _safe_xml_text(appmsg, "title")
+                file_ext = _safe_xml_text(appmsg, "appattach/fileext")
+                totallen = _safe_xml_text(appmsg, "appattach/totallen")
+                if totallen.isdigit():
+                    file_size = int(totallen)
+                file_md5 = (_safe_xml_text(appmsg, "md5") or _safe_xml_text(appmsg, "appattach/md5")).lower()
+        except ET.ParseError:
+            pass
+
+    if not title and "<type>6</type>" in text:
+        m_title = re.search(r"<title>(.*?)</title>", text, flags=re.DOTALL)
+        if m_title:
+            title = html.unescape(m_title.group(1)).strip()
+        m_ext = re.search(r"<fileext>(.*?)</fileext>", text, flags=re.DOTALL)
+        if m_ext:
+            file_ext = html.unescape(m_ext.group(1)).strip()
+        m_len = re.search(r"<totallen>(\d+)</totallen>", text)
+        if m_len:
+            file_size = int(m_len.group(1))
+        m_md5 = re.search(r"<md5>([0-9a-fA-F]{32})</md5>", text)
+        if m_md5:
+            file_md5 = m_md5.group(1).lower()
+
+    if not title:
+        return None
+
+    if not file_md5 and packed_info_data:
+        m = re.search(rb"([0-9a-f]{32})", packed_info_data)
+        if m:
+            file_md5 = m.group(1).decode("ascii")
+
+    clean_ext, file_cat = classify_file_extension(file_ext, title)
+    return {
+        "kind": "file",
+        "file_name": title,
+        "file_ext": clean_ext,
+        "file_cat": file_cat,
+        "file_size": file_size,
+        "file_md5": file_md5,
+    }
+
+
 def extract_media_metadata(
     raw_text: str,
     raw_type: int,
     packed_info_data: Optional[bytes] = None,
 ) -> Optional[Dict[str, object]]:
-    """提取图片/语音的结构化媒体索引信息（供网页端按需加载预览与播放）。"""
+    """提取图片/语音/视频/文件的结构化媒体索引信息（供网页端按需加载预览、播放与下载）。"""
     base_type = raw_type & 0xFFFFFFFF
     if base_type == 3:
         file_md5 = ""
@@ -150,6 +232,8 @@ def extract_media_metadata(
             "xml_md5": xml_md5,
             "duration_sec": int(play_len) if play_len.isdigit() else 0,
         }
+    if base_type == 49 or ("<appmsg" in (raw_text or "") and "<type>6</type>" in (raw_text or "")):
+        return _parse_file_appmsg_meta(raw_text, packed_info_data)
     return None
 
 # 微信常见消息类型码映射
