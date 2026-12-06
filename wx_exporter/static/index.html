@@ -1503,6 +1503,11 @@
           </div>
         `;
       }
+      if (m.msg_type === "voip") {
+        const text = m.content || "[音视频通话]";
+        const icon = text.includes("视频通话") ? "📹" : "📞";
+        return `<span>${icon} ${escapeHtml(text)}</span>`;
+      }
       if (m.msg_type === "file") {
         const meta = m.media || { kind: "file", file_name: (m.content || "").replace(/^\[文件:\s*|\]$/g, ""), file_ext: "", file_cat: "other", file_size: 0 };
         const fname = meta.file_name || m.content || "未命名文件";

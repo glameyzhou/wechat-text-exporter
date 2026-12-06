@@ -161,6 +161,7 @@ def analyze_messages(messages: List[ChatMessage], chat_name: str) -> Dict[str, o
         "video": "视频",
         "link": "链接/文章",
         "file": "文件",
+        "voip": "音视频通话",
         "emoji": "表情",
         "system": "系统提示",
         "other": "其他",

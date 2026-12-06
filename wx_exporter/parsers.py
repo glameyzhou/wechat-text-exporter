@@ -246,12 +246,16 @@ WECHAT_MSG_TYPE_MAP = {
     47: "emoji",
     48: "location",
     49: "appmsg",  # 引用、链接、文件、小程序、合并转发等
+    50: "voip",    # 语音/视频通话
+    52: "voip",
+    53: "voip",
     10000: "system",
     10002: "system",
 }
 
 _GROUP_PREFIX_RE = re.compile(r"^([a-zA-Z0-9_\-@]+):\n(.*)$", re.DOTALL)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_CDATA_RE = re.compile(r"<!\[CDATA\[(.*?)\]\]>", re.DOTALL)
 
 
 def normalize_timestamp(value: object) -> int:
@@ -324,6 +328,64 @@ def _safe_xml_text(root: ET.Element, path: str) -> str:
     return ""
 
 
+def _strip_xml_preserving_cdata(xml_text: str) -> str:
+    unwrapped = _CDATA_RE.sub(lambda m: m.group(1), xml_text)
+    return html.unescape(_HTML_TAG_RE.sub("", unwrapped)).strip()
+
+
+def _parse_voip_xml(xml_text: str) -> Tuple[str, str, str]:
+    """解析微信 3.x/4.x 语音与视频通话（VoIP）XML 消息。"""
+    room_type = ""
+    status_text = ""
+    duration_sec = 0
+
+    sanitized = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", xml_text or "")
+    # 兼容多个并列根节点（例如 <voipinvitemsg>...<voiplocalinfo>...）
+    try:
+        wrapped = sanitized if sanitized.startswith("<voipmsg") else f"<root>{sanitized}</root>"
+        root = ET.fromstring(wrapped)
+        room_type = (
+            _safe_xml_text(root, ".//room_type")
+            or _safe_xml_text(root, ".//invite_type")
+            or _safe_xml_text(root, ".//invitetype")
+        )
+        status_text = (
+            _safe_xml_text(root, ".//VoIPBubbleMsg/msg")
+            or _safe_xml_text(root, ".//diaplay_content")
+            or _safe_xml_text(root, ".//display_content")
+            or _safe_xml_text(root, ".//msg")
+        )
+        dur_s = _safe_xml_text(root, ".//duration")
+        if dur_s.isdigit():
+            duration_sec = int(dur_s)
+    except ET.ParseError:
+        m_rt = re.search(r"<(?:room_type|invite_type|invitetype)>(\d+)</", sanitized)
+        if m_rt:
+            room_type = m_rt.group(1)
+        m_msg = re.search(
+            r"<(?:msg|diaplay_content|display_content)>(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))</",
+            sanitized,
+            re.DOTALL,
+        )
+        if m_msg:
+            status_text = html.unescape((m_msg.group(1) or m_msg.group(2) or "")).strip()
+
+    if room_type == "1":
+        call_kind = "语音通话"
+    elif room_type == "0":
+        call_kind = "视频通话"
+    else:
+        call_kind = "音视频通话"
+
+    if duration_sec > 0 and "时长" not in status_text:
+        mm, ss = divmod(duration_sec, 60)
+        dur_str = f"通话时长 {mm:02d}:{ss:02d}"
+        status_text = f"{status_text} {dur_str}".strip() if status_text else dur_str
+
+    label = f"[{call_kind} · {status_text}]" if status_text else f"[{call_kind}]"
+    return "voip", label, ""
+
+
 def parse_wechat_content(raw_content: str, raw_type: int = 1) -> Tuple[str, str, str]:
     """
     将原始消息内容清洗为纯文本。
@@ -332,7 +394,8 @@ def parse_wechat_content(raw_content: str, raw_type: int = 1) -> Tuple[str, str,
         (msg_type, clean_text, quote_text)
     """
     text = (raw_content or "").strip()
-    mapped = WECHAT_MSG_TYPE_MAP.get(raw_type, "other")
+    base_type = raw_type & 0xFFFFFFFF
+    mapped = WECHAT_MSG_TYPE_MAP.get(base_type, "other")
 
     if mapped == "text":
         return "text", html.unescape(text), ""
@@ -359,15 +422,18 @@ def parse_wechat_content(raw_content: str, raw_type: int = 1) -> Tuple[str, str,
         nick = _extract_attr(text, "nickname")
         return "other", f"[名片: {nick}]" if nick else "[名片]", ""
     if mapped == "system":
-        cleaned = html.unescape(_HTML_TAG_RE.sub("", text)).strip()
+        cleaned = _strip_xml_preserving_cdata(text)
         return "system", cleaned or "[系统消息]", ""
+
+    if mapped == "voip" or "<VoIPBubbleMsg" in text or "<voipmsg" in text or "<voipinvitemsg" in text:
+        return _parse_voip_xml(text)
 
     # 49 类型（appmsg）：引用回复、文章链接、文件、小程序、合并转发等
     if mapped == "appmsg" or (text.startswith("<") and "<appmsg" in text):
         return _parse_appmsg_xml(text)
 
     if text.startswith("<") and text.endswith(">"):
-        cleaned = html.unescape(_HTML_TAG_RE.sub("", text)).strip()
+        cleaned = _strip_xml_preserving_cdata(text)
         return "other", cleaned or f"[{mapped}]", ""
 
     return mapped if mapped != "other" else "text", html.unescape(text), ""

@@ -52,6 +52,34 @@ class WeChatExporterTest(unittest.TestCase):
         self.assertEqual(vmtype, "voice")
         self.assertEqual(vtext, '[语音 6"]')
 
+        voip_4x_voice = (
+            '<voipmsg type="VoIPBubbleMsg"><VoIPBubbleMsg>'
+            "<msg><![CDATA[通话时长 01:23]]></msg>"
+            "<room_type>1</room_type><red_dot>true</red_dot><duration>0</duration>"
+            "</VoIPBubbleMsg></voipmsg>"
+        )
+        mtype_v, text_v, _ = parse_wechat_content(voip_4x_voice, 50)
+        self.assertEqual(mtype_v, "voip")
+        self.assertEqual(text_v, "[语音通话 · 通话时长 01:23]")
+
+        voip_4x_video = (
+            '<voipmsg type="VoIPBubbleMsg"><VoIPBubbleMsg>'
+            "<msg><![CDATA[未应答]]></msg>"
+            "<room_type>0</room_type>"
+            "</VoIPBubbleMsg></voipmsg>"
+        )
+        mtype_vid, text_vid, _ = parse_wechat_content(voip_4x_video, 50)
+        self.assertEqual(mtype_vid, "voip")
+        self.assertEqual(text_vid, "[视频通话 · 未应答]")
+
+        voip_3x = (
+            "<voipinvitemsg><roomid>0</roomid><invite_type>1</invite_type></voipinvitemsg>"
+            "<voiplocalinfo><duration>0</duration><diaplay_content>对方已取消</diaplay_content></voiplocalinfo>"
+        )
+        mtype_3x, text_3x, _ = parse_wechat_content(voip_3x, 50)
+        self.assertEqual(mtype_3x, "voip")
+        self.assertEqual(text_3x, "[语音通话 · 对方已取消]")
+
     def test_filter_and_all_export_formats(self) -> None:
         adapter = create_adapter("sqlite", str(self.demo_db))
         chats = adapter.list_chats()
