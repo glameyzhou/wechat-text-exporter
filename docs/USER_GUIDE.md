@@ -66,13 +66,13 @@
 
 ### 来源 A：平时就在这台电脑上登微信（工具自动扫描）
 
-| 项目 | Windows 电脑 | macOS 电脑 |
+| 对比项目 | Windows 电脑 | macOS 电脑 |
 | :--- | :--- | :--- |
-| **工具是否自动发现** | 默认 `Documents` 目录自动发现；若改到 `D:\` 等其他盘需手动填入 | 全自动发现（需提前开启「完全磁盘访问权限」） |
-| **微信客户端查看方式** | 左下角 `≡ → 设置 → 文件管理`（部分 4.x 新版为 `账号与存储` / `通用`）→「打开文件夹」 | 无路径设置入口（仅 `通用 / 账号与存储 → 存储空间` 可清理空间） |
-| **微信 4.x 默认路径** | `C:\Users\<用户名>\Documents\xwechat_files\<账号>\db_storage` | `~/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/<账号>/db_storage` |
-| **微信 3.x 默认路径** | `C:\Users\<用户名>\Documents\WeChat Files\<账号>\Msg` | `~/Library/Containers/com.tencent.xinWeChat/Data/Library/Application Support/com.tencent.xinWeChat/2.0b4.0.9/<账号哈希>/Message` |
-| **手动定位小技巧** | 直接点击微信设置里的「打开文件夹」复制地址栏路径 | 在访达按 **`Command + Shift + G`**，粘贴上述路径回车直达隐藏的 `Library` 目录 |
+| **自动扫描** | 默认 `Documents` 目录自动发现；<br>若改到 `D:\` 等其他盘需手动填入 | 全自动发现<br>（需提前开启「完全磁盘访问权限」） |
+| **查看入口** | 左下角 `≡ → 设置 → 文件管理`<br>（部分 4.x 新版为 `账号与存储` / `通用`） | 无路径设置入口<br>（仅 `通用 / 账号与存储 → 存储空间`） |
+| **4.x 路径** | `C:\Users\<用户名>\Documents\`<br>`xwechat_files\<账号>\db_storage` | `~/Library/Containers/com.tencent.xinWeChat/`<br>`Data/Documents/xwechat_files/<账号>/db_storage` |
+| **3.x 路径** | `C:\Users\<用户名>\Documents\`<br>`WeChat Files\<账号>\Msg` | `~/Library/Containers/com.tencent.xinWeChat/`<br>`Data/Library/Application Support/.../Message` |
+| **快速定位** | 直接点击微信设置里的「打开文件夹」<br>复制资源管理器地址栏路径 | 在访达按 **`Command + Shift + G`**，<br>粘贴路径回车直达隐藏的 `Library` 目录 |
 
 > 若 Windows 微信数据放在自定义盘符（例如 `D:\WeChatData\xwechat_files\<账号>\db_storage`），展开工具首页底部的 **「其他数据来源」**，粘贴该路径即可加载。
 
@@ -171,11 +171,11 @@
 
 ### 1. 不同记录量该怎么选导出格式？
 
-| 记录规模 | 推荐导出策略 | 说明 |
+| 记录规模 | 推荐导出策略 | 适用建议 |
 | :--- | :--- | :--- |
-| **几百 ～ 几千条**（如近期工作沟通、单周群聊） | 导出 **`TXT`** 或 **`Markdown`** | 直接拖拽文件或复制全文发给任意大模型对话框即可 |
-| **上万 ～ 数万条**（如季度复盘、多年好友对话） | 先按日期分段导出多个 **`TXT`**（如按季度/按月），或导出 **`JSONL`** | 优先发给长上下文模型（如 Gemini / Claude / Kimi），或分批喂给 AI 做阶段汇总后再合并总报告 |
-| **只关注某个核心人物的观点** | 筛选里填「只看某人发言」后再导出 **`TXT`** | 体积通常能缩小 80% 以上，提取金句/方法论效果最好 |
+| **几百 ～ 几千条**<br>（近期群聊/工作沟通） | 导出 **`TXT`** 或 **`Markdown`** | 直接拖拽文件或复制全文<br>发给任意大模型对话框即可 |
+| **上万 ～ 数万条**<br>（季度复盘/多年好友） | 按季度/月份分段导出 **`TXT`**，<br>或导出 **`JSONL`** | 优先发给长上下文模型（Gemini / Claude），<br>或分批总结后再合并总报告 |
+| **只看核心人物** | 筛选「只看某人发言」后再导出 **`TXT`** | 体积通常缩小 80% 以上，<br>提取金句与方法论效果最好 |
 
 ### 2. 可直接复制使用的 AI 分析提示词（Prompt）模板
 

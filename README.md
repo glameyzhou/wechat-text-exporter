@@ -54,13 +54,13 @@
 
 ## 环境要求与可选加速依赖
 
-| 能力 | 最低依赖 | 可选推荐增强（零强制依赖，装了更快/更全） |
+| 功能模块 | 最低依赖 | 可选推荐增强（零强制依赖，装了更快/更全） |
 | :--- | :--- | :--- |
-| 核心界面、筛选、导出、Windows 内存取密 | Python **3.9+** 标准库 | — |
-| 数据库 SQLCipher 解密与 V2 `.dat` 图片解密 | macOS 原生 `CommonCrypto` 或系统 `openssl` | `pycryptodome`（**Windows 打包强烈建议安装**） |
-| 微信 4.x `zstd` 压缩正文解压 | macOS `libzstd` / `zstd` CLI / Python 3.14 `compression.zstd` | `zstandard`（**Windows 建议安装**） |
-| 微信语音 SILK -> WAV 播放 | 项目 `bin/silk_decoder(.exe)` | `pilk`（纯 Python 安装即用，支持全平台） |
-| `wxgf` 新版动/静图转 JPEG & AMR 音频兜底 | 系统 `ffmpeg`（或 `bin/ffmpeg.exe`） | `ffmpeg` |
+| **核心与取密** | Python **3.9+** 标准库 | — |
+| **数据库/图片解密** | macOS 原生 `CommonCrypto`<br>或系统 `openssl` | `pycryptodome`<br>（**Windows 打包强烈建议安装**） |
+| **4.x 正文解压** | macOS `libzstd` / `zstd`<br>或 Python 3.14 `compression.zstd` | `zstandard`<br>（**Windows 打包建议安装**） |
+| **语音 SILK 播放** | 项目 `bin/silk_decoder(.exe)` | `pilk`（纯 Python 安装即用，全平台支持） |
+| **WXGF / AMR 转码** | 系统 `ffmpeg`（或 `bin/ffmpeg.exe`） | `ffmpeg` |
 
 ---
 
@@ -82,13 +82,13 @@ python3 app.py
 
 ### 2. Windows 与 macOS 环境配置对照
 
-| 对比项 | Windows 平台 | macOS 平台 |
+| 配置项目 | Windows 平台 | macOS 平台 |
 | :--- | :--- | :--- |
-| **快速启动** | 双击 `WeChatTextExporter.exe`（打包版）或 `start_win.bat` | 双击 `WeChatTextExporter.app`（打包版）或 `start_mac.command` |
-| **系统权限配置** | 通常无需配置；若微信以管理员运行，则右键本工具「以管理员身份运行」；SmartScreen 弹窗点「更多信息 → 仍要运行」 | **必须配置**：系统设置 → 隐私与安全性 → **完全磁盘访问权限**，勾选终端或 `WeChatTextExporter.app` |
-| **微信存储路径查看** | 微信左下角 `≡ → 设置 → 文件管理`（部分 4.x 新版为 `账号与存储` / `通用`），可点「打开文件夹」或改到 `D:\` 盘 | 无路径配置菜单（仅 `通用 / 账号与存储 → 存储空间` 可清理空间），固定位于 `~/Library/Containers/com.tencent.xinWeChat/` |
-| **一键取密方式** | 只读扫描运行中的微信内存，**无需重启微信** | 使用私有调试副本安全取密（不改原版、不关 SIP），首次会**临时重启一次微信** |
-| **本工具外置数据目录** | `%APPDATA%\WeChatTextExporter\` | `~/Library/Application Support/WeChatTextExporter/` |
+| **快速启动** | 双击 `WeChatTextExporter.exe`（打包版）<br>或 `start_win.bat`（源码版） | 双击 `WeChatTextExporter.app`（打包版）<br>或 `start_mac.command`（源码版） |
+| **系统权限** | 通常免配；若微信以管理员运行，<br>则右键本工具「以管理员身份运行」；<br>SmartScreen 点「更多信息 → 仍要运行」 | **必须配置**：系统设置 → 隐私与安全性 →<br>**完全磁盘访问权限**，勾选你的终端<br>或 `WeChatTextExporter.app` |
+| **路径查看** | 微信左下角 `≡ → 设置 → 文件管理`<br>（部分 4.x 新版为 `账号与存储`/`通用`），<br>可点击「打开文件夹」或自定义盘符 | 无路径设置入口（仅 `通用 / 账号与存储`<br>`→ 存储空间` 可清理空间），固定存放在<br>`~/Library/Containers/com.tencent.xinWeChat/` |
+| **取密方式** | 只读扫描运行中的微信内存，<br>**无需重启微信** | 使用私有调试副本安全取密（不改原版、<br>不关 SIP），首次会**临时重启一次微信** |
+| **数据存放** | `%APPDATA%\WeChatTextExporter\` | `~/Library/Application Support/WeChatTextExporter/` |
 
 ### 3. 聊天记录从哪里来 & 如何导入导出
 
