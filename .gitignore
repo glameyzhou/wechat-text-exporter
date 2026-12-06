@@ -1,0 +1,34 @@
+# 敏感数据与本地运行缓存（密钥、解密库、导出记录、媒体转码缓存）
+.wx_exporter_keys.json
+decrypted_cache/
+exports/
+.media_cache/
+*.key
+all_keys.json
+
+# Python 编译与打包产物
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.venv/
+venv/
+
+# 本地编译的辅助二进制（如 silk_decoder）
+bin/silk_decoder
+
+# 临时 SQLite 文件（保留 demo_data/demo_wechat.db 示例库）
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+!demo_data/demo_wechat.db
+
+# 系统与编辑器文件
+.DS_Store
+.idea/
+.vscode/
+*.swp

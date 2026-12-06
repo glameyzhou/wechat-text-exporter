@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>微信聊天记录导出助手</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #07c160;
+      --primary-hover: #06ad56;
+      --primary-soft: #ecfdf3;
+      --primary-border: #bbf7d0;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --danger: #dc2626;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #eff6f2 0%, #f5f7fa 280px);
+      min-height: 100vh;
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(229, 231, 235, 0.85);
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 11px;
+      background: linear-gradient(135deg, #07c160 0%, #059e4e 100%);
+      color: #fff; box-shadow: 0 3px 10px rgba(7, 193, 96, 0.25);
+      display: grid; place-items: center; font-weight: 700; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+    .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      font-size: 12.5px; padding: 5px 12px; border-radius: 999px;
+      background: var(--primary-soft); color: #047857; font-weight: 500;
+      white-space: nowrap;
+    }
+    button {
+      height: 36px; padding: 0 15px; border: none; border-radius: 9px;
+      font-size: 13.5px; font-weight: 500; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.08s ease;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(7, 193, 96, 0.22); }
+    .btn-primary:hover { background: var(--primary-hover); box-shadow: 0 4px 10px rgba(7, 193, 96, 0.28); }
+    .btn-secondary { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #f9fafb; border-color: #d1d5db; }
+    .btn-soft { background: var(--primary-soft); color: #047857; border: 1px solid var(--primary-border); }
+    .btn-soft:hover { background: #dcfce7; border-color: #86efac; }
+    .btn-sm { height: 32px; padding: 0 13px; font-size: 12.5px; border-radius: 8px; }
+    .btn-lg { height: 42px; padding: 0 22px; font-size: 14.5px; }
+    select, input[type="text"], input[type="date"] {
+      height: 38px; padding: 0 12px; border: 1px solid var(--border);
+      border-radius: 9px; font-size: 13.5px; background: #fff; color: var(--text); outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    select:focus, input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(7, 193, 96, 0.14); }
+
+    /* ===== 视图 A：小白引导页 ===== */
+    .welcome-wrap {
+      max-width: 1040px; margin: 32px auto 52px; padding: 0 24px;
+      display: flex; flex-direction: column; gap: 20px;
+    }
+    .hero { text-align: center; padding: 6px 0 4px; }
+    .hero h2 { margin: 0 0 8px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+    .hero p { margin: 0; font-size: 14.5px; color: var(--muted); }
+    .privacy-banner {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 13px 18px; border-radius: 14px;
+      background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+      border: 1.5px solid #86efac;
+      color: #065f46; font-size: 13.5px; line-height: 1.6;
+      box-shadow: 0 3px 12px rgba(7, 193, 96, 0.08);
+    }
+    .privacy-banner-icon {
+      font-size: 20px; line-height: 1.2; flex-shrink: 0; margin-top: 1px;
+    }
+    .header-privacy-pill {
+      font-size: 12px; padding: 4px 11px; border-radius: 999px;
+      background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;
+      font-weight: 600; white-space: nowrap;
+    }
+    .restart-notice {
+      background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+      border-radius: 9px; padding: 8px 11px; font-size: 12px; line-height: 1.55;
+    }
+    .win-notice {
+      background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;
+      border-radius: 9px; padding: 7px 11px; font-size: 12px; line-height: 1.5;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045); padding: 20px 24px;
+    }
+    .ready-card {
+      border: 1.5px solid var(--primary);
+      background: linear-gradient(180deg, #f3fdf6 0%, #ffffff 100%);
+    }
+    .ready-item {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; padding: 13px 15px; background: #fff;
+      border: 1px solid #e2e8f0; border-radius: 12px; margin-top: 10px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease, background 0.16s ease;
+    }
+    .ready-item:hover {
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(7, 193, 96, 0.10);
+      transform: translateY(-1px);
+    }
+    .account-card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+      overflow: hidden; transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .account-card:hover { border-color: #cbd5e1; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05); }
+    .account-card.open {
+      border-color: var(--primary);
+      box-shadow: 0 4px 16px rgba(7, 193, 96, 0.12);
+    }
+    .account-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; padding: 13px 15px; cursor: pointer;
+    }
+    .account-card.open .account-head { background: var(--primary-soft); border-bottom: 1px solid var(--primary-border); }
+    .account-drawer {
+      padding: 14px 16px; background: #fafdfb;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .done-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 14px; background: var(--primary-soft); border: 1px solid var(--primary-border);
+      border-radius: 10px; color: #047857; font-size: 13.5px; font-weight: 500;
+    }
+    .key-guide {
+      background: #fff; border: 1px dashed #cbd5e1; border-radius: 10px;
+      padding: 11px 13px; font-size: 12.5px; color: #374151; line-height: 1.65;
+    }
+    .cmd-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 7px;
+      padding: 3px 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; color: #0f172a; margin: 4px 6px 0 0; cursor: pointer;
+    }
+    .cmd-chip:hover { background: #e2e8f0; }
+    .ready-info { min-width: 0; flex: 1; }
+    .ready-title {
+      font-size: 14.5px; font-weight: 600; color: var(--text);
+      display: flex; align-items: center; gap: 8px; min-width: 0;
+    }
+    .ready-title-text {
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .ready-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .ver-badge {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .ver-badge.v4 { background: var(--primary-soft); color: #047857; border: 1px solid var(--primary-border); }
+    .ver-badge.v3 { background: #f3f4f6; color: #6b7280; border: 1px solid #e5e7eb; }
+    .warn-card {
+      background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
+      border-radius: 12px; padding: 14px 18px; font-size: 13.5px;
+    }
+    .options-grid {
+      display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 20px; align-items: stretch;
+    }
+    @media (max-width: 860px) { .options-grid { grid-template-columns: 1fr; } }
+    .option-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045);
+    }
+    .option-card.primary-card {
+      border: 1.5px solid rgba(7, 193, 96, 0.65);
+      box-shadow: 0 6px 24px rgba(7, 193, 96, 0.08);
+    }
+    .option-card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+    .option-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .steps-box {
+      margin-top: 14px; padding: 15px 17px; background: #f8fafc;
+      border: 1px solid #e5e7eb; border-radius: 12px; font-size: 13.5px;
+    }
+    .steps-box ol { margin: 4px 0 12px; padding-left: 20px; }
+    .steps-box li { margin-bottom: 7px; color: #374151; }
+    details.advanced {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 0; overflow: hidden;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    details.advanced summary {
+      cursor: pointer; font-size: 13.5px; color: #4b5563; font-weight: 500;
+      padding: 14px 20px; list-style: none; display: flex; align-items: center; justify-content: space-between;
+      user-select: none; outline: none; transition: background 0.15s, color 0.15s;
+    }
+    details.advanced summary::-webkit-details-marker { display: none; }
+    details.advanced summary::after {
+      content: "展开 ▾"; font-size: 12px; color: var(--muted);
+    }
+    details.advanced[open] summary::after { content: "收起 ▴"; }
+    details.advanced summary:hover { background: #f9fafb; color: var(--text); }
+    .adv-body { padding: 4px 20px 18px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid #f1f5f9; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .grow { flex: 1; min-width: 200px; }
+
+    /* ===== 视图 B：清爽工作台 ===== */
+    .workspace-wrap {
+      max-width: 1360px; margin: 16px auto 28px; padding: 0 18px;
+      display: grid; grid-template-columns: 310px 1fr; gap: 16px; align-items: start;
+    }
+    @media (max-width: 900px) { .workspace-wrap { grid-template-columns: 1fr; } }
+    .sidebar {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .tabs { display: flex; gap: 5px; }
+    .tab { flex: 1; height: 31px; font-size: 13px; background: #f3f4f6; color: var(--muted); border-radius: 8px; }
+    .tab.active { background: var(--primary); color: #fff; }
+    .chat-list { max-height: calc(100vh - 230px); min-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+    .chat-item {
+      padding: 10px 11px; border: 1px solid transparent; border-radius: 10px;
+      cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: #f9fafb;
+    }
+    .chat-item:hover { background: #f3f4f6; }
+    .chat-item.active { background: var(--primary-soft); border-color: var(--primary); }
+    .chat-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
+    .tag-group { background: #e0f2fe; color: #0369a1; }
+    .tag-person { background: #fef3c7; color: #b45309; }
+
+    .main-pane {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .pane-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      border-bottom: 1px solid #eef2f6; padding-bottom: 12px;
+    }
+    .pane-title { font-size: 17px; font-weight: 700; margin: 0; }
+    .pane-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn-toggle {
+      background: #f8fafc; color: #374151; border: 1px solid #dbe2ea;
+    }
+    .btn-toggle:hover { background: #f1f5f9; border-color: #cbd5e1; }
+    .btn-toggle.active {
+      background: var(--primary-soft); color: #047857; border-color: var(--primary);
+      font-weight: 600;
+    }
+    .drawer-panel {
+      border-radius: 12px; padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .drawer-search {
+      background: #f8fafc; border: 1px solid #dbe2ea;
+    }
+    .drawer-tools {
+      background: #f0fdf4; border: 1px solid #bbf7d0;
+    }
+    .drawer-title-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; font-weight: 600; color: #475569;
+    }
+    .filter-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px;
+    }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input { width: 100%; }
+    .quick-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .export-strip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .chat-stage {
+      display: flex; flex-direction: column; gap: 10px;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 13px; padding: 12px 14px;
+    }
+    .chat-stage-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    }
+    .stats-row {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    }
+    @media (max-width: 720px) { .stats-row { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card {
+      background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
+    }
+    .stat-label { font-size: 11.5px; color: var(--muted); }
+    .stat-val { font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .speakers-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .speaker-chip {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: #f3f4f6; cursor: pointer;
+    }
+    .speaker-chip:hover { background: #e5e7eb; }
+    .speaker-chip.active { background: var(--primary); color: #fff; }
+
+    /* 微信风格对话气泡预览（作为主内容区重点突出） */
+    .chat-preview {
+      height: calc(100vh - 340px); min-height: 420px; max-height: 680px;
+      overflow-y: auto; border: 1px solid #d5dbe3;
+      border-radius: 12px; padding: 16px 18px; background: #ededed;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .bubble-row { display: flex; flex-direction: column; max-width: 82%; }
+    .bubble-row.other { align-self: flex-start; }
+    .bubble-row.self { align-self: flex-end; align-items: flex-end; }
+    .bubble-meta { font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+    .bubble-body {
+      padding: 9px 13px; border-radius: 12px; font-size: 13.5px;
+      white-space: pre-wrap; word-break: break-word;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .bubble-row.other .bubble-body { background: #ffffff; border-top-left-radius: 4px; }
+    .bubble-row.self .bubble-body { background: #95ec69; color: #111827; border-top-right-radius: 4px; }
+    .bubble-quote {
+      margin-top: 4px; padding: 4px 8px; border-radius: 6px;
+      background: rgba(0, 0, 0, 0.06); color: #4b5563; font-size: 12px;
+      max-width: 100%;
+    }
+    .bubble-img-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .bubble-img {
+      max-width: 240px; max-height: 240px; border-radius: 8px; cursor: zoom-in;
+      display: block; object-fit: cover; background: rgba(0,0,0,0.04);
+    }
+    .bubble-img-fallback {
+      font-size: 12.5px; color: #4b5563;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .bubble-voice-box { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .bubble-voice-btn {
+      height: 28px; padding: 0 11px; font-size: 12.5px; border-radius: 999px;
+      background: rgba(0,0,0,0.07); color: #111827; border: 1px solid rgba(0,0,0,0.08);
+    }
+    .bubble-voice-btn:hover { background: rgba(0,0,0,0.12); }
+    .bubble-audio { height: 32px; max-width: 260px; }
+    .bubble-video-card {
+      display: flex; flex-direction: column; gap: 6px; max-width: 260px;
+    }
+    .bubble-video-thumb {
+      max-width: 240px; max-height: 200px; border-radius: 8px; object-fit: cover;
+      background: #111827; cursor: pointer;
+    }
+    .bubble-video {
+      max-width: 280px; max-height: 320px; border-radius: 8px; background: #000; display: block;
+    }
+    .media-helper-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 9px 12px; border-radius: 10px;
+      background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12.5px;
+    }
+    .img-modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.84);
+      display: grid; place-items: center; z-index: 200; padding: 24px; cursor: zoom-out;
+    }
+    .img-modal img {
+      max-width: 92vw; max-height: 90vh; border-radius: 10px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45); background: #fff;
+    }
+    .view-tabs { display: inline-flex; gap: 6px; background: #f3f4f6; padding: 3px; border-radius: 9px; }
+    .view-tab { height: 30px; padding: 0 14px; font-size: 13px; border-radius: 7px; background: transparent; color: var(--muted); }
+    .view-tab.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+    .analytics-panel { display: flex; flex-direction: column; gap: 14px; }
+    .ana-card { background: #f9fafb; border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px; }
+    .ana-title { font-size: 13.5px; font-weight: 600; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    .bar-row { display: grid; grid-template-columns: 120px 1fr 110px; gap: 10px; align-items: center; font-size: 12.5px; margin-bottom: 6px; }
+    .bar-track { height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+    .hour-chart { display: grid; grid-template-columns: repeat(24, 1fr); gap: 4px; align-items: end; height: 96px; padding-top: 8px; }
+    .hour-col { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+    .hour-bar { width: 100%; background: var(--primary); border-radius: 4px 4px 0 0; min-height: 2px; opacity: 0.85; }
+    .hour-lbl { font-size: 10px; color: var(--muted); }
+    .kw-cloud { display: flex; flex-wrap: wrap; gap: 7px; }
+    .kw-chip { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--border); cursor: pointer; }
+    .kw-chip:hover { border-color: var(--primary); color: #047857; background: var(--primary-soft); }
+    .empty { text-align: center; color: var(--muted); padding: 42px 14px; font-size: 13.5px; }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; background: #111827; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); opacity: 0; pointer-events: none;
+      transition: opacity 0.2s; z-index: 100; max-width: 440px;
+    }
+    .toast.show { opacity: 1; }
+    .toast.error { background: var(--danger); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">微</div>
+      <div>
+        <h1>微信聊天记录导出助手</h1>
+        <p>选人、选群、选时间，一键导出纯文本</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="header-privacy-pill">🔒 纯本地离线 · 聊天与密钥绝不联网上传</span>
+      <div id="headerConnected" class="header-right hidden">
+        <span id="statusPill" class="pill">已连接</span>
+        <button class="btn-secondary btn-sm" onclick="switchSource()">切换数据来源</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 视图 A：电脑版微信 + 手机迁移主路径引导页 ===== -->
+  <main id="welcomeView" class="welcome-wrap">
+    <div class="hero">
+      <h2>电脑版微信聊天记录导出助手</h2>
+      <p>直接导出电脑微信中的记录，或先用手机微信把指定群/好友迁移到电脑微信后再导出</p>
+    </div>
+
+    <div class="privacy-banner">
+      <div class="privacy-banner-icon">🛡️</div>
+      <div>
+        <div style="font-weight:700;font-size:14px;margin-bottom:2px;">安全与离线隐私承诺：聊天记录、联系人与密钥全程本地处理，绝不联网泄露</div>
+        <div>
+          本工具所有读取、解密、预览、分析与导出均在你的电脑本机完成，<b>没有数据上传服务器、不收集任何隐私</b>；本地提取的密钥仅以受限权限缓存在本机。
+          <span style="color:#047857;">（注：仅在 macOS 首次且本机尚未安装取密组件时，会从开源仓库拉取该组件与运行依赖；完成后全程断网可用。）</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 上次已同步好的缓存（秒开） -->
+    <section id="cacheBox" class="card ready-card hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="font-size:15px;font-weight:700;color:#047857;">⚡ 上次已同步的电脑微信记录（可直接秒开）</div>
+        <button class="btn-secondary btn-sm" onclick="runDiscovery()">重新检测</button>
+      </div>
+      <div id="cacheList"></div>
+    </section>
+
+    <!-- macOS 磁盘权限提示 -->
+    <div id="permissionTip" class="warn-card hidden">
+      <b>提示（macOS 权限）</b>：系统限制了自动扫描本机微信目录。请打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，勾选「终端（Terminal）」，重启本工具后点「重新检测」。
+    </div>
+
+    <!-- 主路径双卡：电脑版微信 + 手机迁移到电脑 -->
+    <div class="options-grid">
+      <div class="option-card primary-card">
+        <div>
+          <h3>💻 方式一：直接读取本机电脑微信</h3>
+          <p>如果你平时就在电脑上用微信，或刚从手机把记录迁移到电脑，直接点下方账号即可同步并导出。</p>
+          <div id="desktopList" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
+            <div style="font-size:13px;color:var(--muted);">正在扫描本机电脑版微信...</div>
+          </div>
+          <input id="keyFilePicker" type="file" accept=".json,.txt" class="hidden" onchange="handleKeyFilePicked(event)" />
+        </div>
+        <div class="row">
+          <button class="btn-secondary btn-sm" onclick="runDiscovery()">重新扫描电脑微信</button>
+          <button class="btn-soft btn-sm" onclick="connectDemo()">🎮 先用示例数据体验</button>
+        </div>
+      </div>
+
+      <div class="option-card">
+        <div>
+          <h3>📲 方式二：记录只在手机上？3 步迁移到电脑</h3>
+          <p><b>不用整机备份 iPhone！</b>用微信自带的迁移功能，只勾选你要导出的那几个群或好友，几秒到几分钟就能传到电脑微信。</p>
+          <div class="steps-box">
+            <ol>
+              <li>确保手机和电脑连在<b>同一个 Wi-Fi</b>，并在电脑上登录微信。</li>
+              <li>打开手机微信：<b>我 → 设置 → 通用 → 聊天记录迁移与备份 → 迁移 → 迁移到电脑</b>。</li>
+              <li>点击<b>「选择部分聊天记录」</b>，只勾选目标群聊或好友，等待传输完成。</li>
+            </ol>
+            <div style="font-size:12.5px;color:#047857;font-weight:500;">迁移完成后，点左侧「一键同步最新记录」即可导出和数据分析。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 其他来源（默认折叠：已解密目录 / chatlog / 已有 iPhone 备份） -->
+    <details class="advanced">
+      <summary>⚙️ 其他数据来源（已有 iPhone 本地备份 / 已解密文件夹 / chatlog 本地服务）</summary>
+      <div class="adv-body">
+        <div id="backupSection" class="hidden">
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px;">检测到本机已有 iPhone 本地备份（免密钥直读）</div>
+          <div id="backupList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+        <div>
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px;">手动连接已解密目录、iPhone 备份目录或 chatlog 本地服务</div>
+          <div class="row">
+            <select id="advSourceType" onchange="updateAdvPlaceholder()">
+              <option value="sqlite">已解密的 SQLite 目录（微信 4.x / 3.x）</option>
+              <option value="chatlog">chatlog 本地服务</option>
+              <option value="ios_backup">iPhone 未加密本地备份目录</option>
+            </select>
+            <input id="advSourceTarget" type="text" class="grow" placeholder="填写文件夹路径或服务地址" />
+            <button class="btn-primary" onclick="connectAdvanced()">连接</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <!-- ===== 视图 B：清爽工作台 ===== -->
+  <main id="workspaceView" class="workspace-wrap hidden">
+    <aside class="sidebar">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:14.5px;font-weight:700;">选择好友或群聊</span>
+        <span id="chatCount" style="font-size:12px;color:var(--muted);">0 个</span>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-type="all" onclick="setChatType('all', this)">全部</button>
+        <button class="tab" data-type="group" onclick="setChatType('group', this)">群聊</button>
+        <button class="tab" data-type="person" onclick="setChatType('person', this)">好友</button>
+      </div>
+      <input id="chatSearch" type="text" style="width:100%;" placeholder="搜索群名、备注或昵称..." oninput="loadChats()" />
+      <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;">
+        <input id="hideSystemAccounts" type="checkbox" checked onchange="loadChats()" />
+        <span>隐藏公众号与系统号</span>
+      </label>
+      <div id="chatList" class="chat-list">
+        <div class="empty">加载中...</div>
+      </div>
+    </aside>
+
+    <section class="main-pane">
+      <div class="pane-head">
+        <div>
+          <h2 id="selectedChatTitle" class="pane-title">请在左侧选择一个群聊或好友</h2>
+          <div id="selectedChatSub" style="font-size:12px;color:var(--muted);margin-top:2px;">默认聚焦聊天内容；需要筛选或导出时可点击右侧按钮展开</div>
+        </div>
+        <div class="pane-actions">
+          <button id="toggleSearchBtn" class="btn-toggle btn-sm" onclick="toggleWorkspaceDrawer('search')">🔍 搜索筛选 ▾</button>
+          <button id="toggleToolsBtn" class="btn-toggle btn-sm" onclick="toggleWorkspaceDrawer('tools')">📦 导出工具 ▾</button>
+          <button class="btn-secondary btn-sm" onclick="loadPreview()">刷新预览</button>
+        </div>
+      </div>
+
+      <!-- 区域 1：搜索与时间筛选（默认折叠） -->
+      <div id="searchDrawer" class="drawer-panel drawer-search hidden">
+        <div class="drawer-title-row">
+          <span>🔍 搜索与筛选条件</span>
+          <button class="btn-secondary btn-sm" style="height:26px;font-size:12px;padding:0 10px;" onclick="resetFilters()">清空条件</button>
+        </div>
+        <div class="filter-grid">
+          <div class="field">
+            <label>开始日期</label>
+            <input id="startDate" type="date" onchange="loadPreview()" />
+          </div>
+          <div class="field">
+            <label>结束日期</label>
+            <input id="endDate" type="date" onchange="loadPreview()" />
+          </div>
+          <div class="field">
+            <label>只看某人发言（群聊常用）</label>
+            <input id="senderFilter" type="text" list="speakerOptions" placeholder="留空表示导出所有人" onchange="loadPreview()" />
+            <datalist id="speakerOptions"></datalist>
+          </div>
+          <div class="field">
+            <label>包含关键词（可选）</label>
+            <input id="keywordFilter" type="text" placeholder="例如：项目、报价、复盘" onchange="loadPreview()" />
+          </div>
+        </div>
+
+        <div class="quick-row">
+          <div class="row">
+            <span style="font-size:12px;color:var(--muted);">快捷时间：</span>
+            <button class="btn-secondary btn-sm" onclick="setQuickDays(7)">近 7 天</button>
+            <button class="btn-secondary btn-sm" onclick="setQuickDays(30)">近 30 天</button>
+            <button class="btn-secondary btn-sm" onclick="setThisYear()">今年</button>
+            <button class="btn-secondary btn-sm" onclick="clearDates()">全部时间</button>
+          </div>
+          <div class="row" style="font-size:13px;">
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input id="excludeSystem" type="checkbox" checked onchange="loadPreview()" /> 过滤撤回/进群提示
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input id="textOnly" type="checkbox" onchange="loadPreview()" /> 仅保留纯文字
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 区域 2：导出工具栏（默认折叠） -->
+      <div id="toolsDrawer" class="drawer-panel drawer-tools hidden">
+        <div class="drawer-title-row" style="color:#047857;">
+          <span>📦 导出当前筛选结果</span>
+          <span style="font-weight:400;font-size:12px;">支持下载纯文本、数据分析 JSONL、表格与 Markdown</span>
+        </div>
+        <div class="export-strip">
+          <button class="btn-primary" onclick="exportFile('txt', 'download')">下载纯文本（TXT）</button>
+          <button class="btn-soft" onclick="exportFile('jsonl', 'download')">数据分析格式（JSONL）</button>
+          <button class="btn-secondary" onclick="exportFile('csv', 'download')">Excel 表格（CSV）</button>
+          <button class="btn-secondary" onclick="exportFile('md', 'download')">Markdown</button>
+          <button class="btn-secondary btn-sm" style="margin-left:auto;" onclick="exportFile('jsonl', 'save')">保存到本机数据目录</button>
+        </div>
+      </div>
+
+      <!-- 概览统计 -->
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-label">符合条件消息</div>
+          <div id="statTotal" class="stat-val">-</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">活跃天数</div>
+          <div id="statDays" class="stat-val">-</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">最早日期</div>
+          <div id="statFirst" class="stat-val" style="font-size:14.5px;">-</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">最晚日期</div>
+          <div id="statLast" class="stat-val" style="font-size:14.5px;">-</div>
+        </div>
+      </div>
+
+      <!-- 区域 3：聊天内容主视图 -->
+      <div class="chat-stage">
+        <div class="chat-stage-bar">
+          <div class="view-tabs">
+            <button id="tabPreviewBtn" class="view-tab active" onclick="switchMainTab('preview')">💬 消息预览</button>
+            <button id="tabAnalyticsBtn" class="view-tab" onclick="switchMainTab('analytics')">📊 数据分析</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button id="syncMediaBtn" class="btn-soft btn-sm hidden" onclick="syncMediaDbs()">🔄 同步语音与图片索引库</button>
+            <button id="downloadReportBtn" class="btn-secondary btn-sm hidden" onclick="downloadAnalysisReport()">下载分析报告（Markdown）</button>
+          </div>
+        </div>
+
+        <div id="v2KeyBar" class="media-helper-bar hidden">
+          <div style="flex:1;min-width:260px;">
+            <div><b>🖼️ 检测到微信 4.x V2 加密图片</b>：工具会自动尝试读取本机 <code>kvcomm/key_&lt;UIN&gt;_*.statistic</code> 派生密钥；若未自动命中，请查看该文件名里的<b>数字 UIN</b>（位于 <code>~/Library/Containers/com.tencent.xinWeChat/Data/Documents/app_data/net/kvcomm/</code>）或 16 位图片密钥填入：</div>
+          </div>
+          <input id="v2KeyInput" type="text" style="height:30px;min-width:190px;font-size:12.5px;" placeholder="输入数字 UIN 或 16 位图片密钥" />
+          <button class="btn-soft btn-sm" style="height:30px;" onclick="autoDetectV2ImageKey()">🔍 自动探测</button>
+          <button class="btn-primary btn-sm" style="height:30px;" onclick="saveV2ImageKey()">解锁图片</button>
+        </div>
+
+        <div id="speakersBar" class="speakers-bar"></div>
+
+        <!-- 对话气泡预览 -->
+        <div id="previewList" class="chat-preview">
+          <div class="empty">在左侧点击任意群聊或好友，这里会以对话气泡形式实时预览记录</div>
+        </div>
+
+        <!-- 内置数据分析面板 -->
+        <div id="analyticsPanel" class="analytics-panel hidden">
+          <div class="empty">点击左侧任意群聊或好友后，这里会展示发言排行、24 小时活跃分布与高频关键词</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <div id="imgModal" class="img-modal hidden" onclick="closeImageModal()">
+    <img id="imgModalEl" src="" alt="原图预览" />
+  </div>
+
+  <script>
+    let currentChatType = "all";
+    let selectedChatId = "";
+    let selectedChatName = "";
+    let currentPlatform = "";
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast show" + (isError ? " error" : "");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.className = "toast"; }, 3800);
+    }
+
+    function enterWorkspace(label) {
+      document.getElementById("welcomeView").classList.add("hidden");
+      document.getElementById("workspaceView").classList.remove("hidden");
+      document.getElementById("headerConnected").classList.remove("hidden");
+      document.getElementById("statusPill").textContent = label;
+      loadChats();
+    }
+
+    async function switchSource() {
+      await fetch("/api/disconnect", { method: "POST", body: "{}" }).catch(() => {});
+      selectedChatId = "";
+      selectedChatName = "";
+      document.getElementById("workspaceView").classList.add("hidden");
+      document.getElementById("headerConnected").classList.add("hidden");
+      document.getElementById("welcomeView").classList.remove("hidden");
+      runDiscovery();
+    }
+
+    function updateAdvPlaceholder() {
+      const t = document.getElementById("advSourceType").value;
+      const inp = document.getElementById("advSourceTarget");
+      if (t === "chatlog") {
+        inp.value = "127.0.0.1:5030";
+        inp.placeholder = "127.0.0.1:5030";
+      } else if (t === "ios_backup") {
+        inp.value = "";
+        inp.placeholder = "填写包含 Manifest.db 的 iPhone 备份目录";
+      } else {
+        inp.value = "";
+        inp.placeholder = "填写已解密文件夹路径，如 ./decrypted_wechat";
+      }
+    }
+
+    async function runDiscovery() {
+      try {
+        const res = await fetch("/api/discover");
+        const data = await res.json();
+        if (!res.ok) return;
+
+        currentPlatform = data.platform || "";
+        document.getElementById("permissionTip").classList.toggle("hidden", !data.needs_disk_permission);
+
+        // 1. 上次已解密缓存（秒开）
+        const cacheBox = document.getElementById("cacheBox");
+        const cacheList = document.getElementById("cacheList");
+        if (data.ready_caches && data.ready_caches.length) {
+          cacheBox.classList.remove("hidden");
+          cacheList.innerHTML = data.ready_caches.map(s => `
+            <div class="ready-item">
+              <div>
+                <div class="ready-title">${escapeHtml(s.title)}</div>
+                <div class="ready-sub">${escapeHtml(s.subtitle)}</div>
+              </div>
+              <button class="btn-primary" onclick="quickConnect('${escapeAttr(s.source_type)}', '${escapeAttr(s.path)}')">直接打开</button>
+            </div>
+          `).join("");
+        } else {
+          cacheBox.classList.add("hidden");
+        }
+
+        // 2. 主路径：本机电脑版微信列表（点击任意账号，直接在该账号正下方展开操作引导与解密）
+        const desktopList = document.getElementById("desktopList");
+        if (data.desktop_sources && data.desktop_sources.length) {
+          desktopList.innerHTML = data.desktop_sources.map((d, idx) => {
+            const badge = d.version === "4"
+              ? '<span class="ver-badge v4">当前 4.x</span>'
+              : '<span class="ver-badge v3">旧版 3.x</span>';
+            let actionBtn = "";
+            if (d.has_saved_key) {
+              actionBtn = `<button id="toggleBtn_${idx}" class="btn-primary btn-sm" onclick="event.stopPropagation();syncSaved(${idx}, '${escapeAttr(d.path)}')">一键同步</button>`;
+            } else if (d.can_auto_extract) {
+              actionBtn = `<button id="toggleBtn_${idx}" class="btn-primary btn-sm" onclick="event.stopPropagation();oneClickUnlock(${idx})">⚡ 一键安全取密</button>`;
+            } else {
+              actionBtn = `<button id="toggleBtn_${idx}" class="btn-primary btn-sm" onclick="event.stopPropagation();toggleAccountDrawer(${idx})">点击操作</button>`;
+            }
+            const oldTip = d.version === "3"
+              ? '<div style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 10px;font-size:12px;">💡 提示：如果本机已升级到微信 4.x，旧版 3.x 记录通常已迁移到上方「当前 4.x」里，优先操作上方 4.x 即可。</div>'
+              : '';
+            let platformTip = '';
+            if (!d.has_saved_key && d.can_auto_extract) {
+              if (currentPlatform === "Darwin") {
+                platformTip = '<div class="restart-notice">⚠️ <b>macOS 首次取密提醒</b>：点击「⚡ 一键安全取密」后，工具会临时退出并重启一次桌面微信以安全读取密钥（<b>不会退出登录、无需重新扫码、不改动原版微信</b>）。请先留意保存正在编辑的内容。</div>';
+              } else if (currentPlatform === "Windows") {
+                platformTip = '<div class="win-notice">✅ <b>Windows 免重启取密</b>：点击「⚡ 一键安全取密」将只读扫描内存，无需退出或重启微信。</div>';
+              }
+            }
+            return `
+              <div id="accCard_${idx}" class="account-card" data-path="${escapeAttr(d.path)}" data-ver="${escapeAttr(d.version)}">
+                <div class="account-head" onclick="toggleAccountDrawer(${idx})">
+                  <div class="ready-info">
+                    <div class="ready-title" title="${escapeAttr(d.title)}">
+                      ${badge}
+                      <span class="ready-title-text">账号：${escapeHtml(d.account || d.title)}</span>
+                    </div>
+                    <div class="ready-sub">${escapeHtml(d.subtitle)}</div>
+                  </div>
+                  ${actionBtn}
+                </div>
+                ${platformTip ? `<div style="padding:0 15px 11px;">${platformTip}</div>` : ""}
+                <div id="accDrawer_${idx}" class="account-drawer hidden">
+                  ${oldTip}
+                  <div id="accDone_${idx}" class="done-banner hidden"></div>
+                  <div id="accStatus_${idx}" class="key-guide hidden"></div>
+                  <div class="row">
+                    <button id="autoUnlockBtn_${idx}" class="btn-primary" style="flex:1;" onclick="autoUnlockAccount(${idx})">⚡ 一键安全取密并读取</button>
+                    <button class="btn-secondary" onclick="pickKeyFile(${idx})">📂 导入密钥文件</button>
+                  </div>
+                  <details style="margin-top:2px;">
+                    <summary style="cursor:pointer;font-size:12px;color:var(--muted);user-select:none;outline:none;">已有密钥？点此手动粘贴 ▾</summary>
+                    <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+                      <div class="row">
+                        <input id="keyInput_${idx}" type="text" class="grow" placeholder="粘贴 64 位密钥或 all_keys.json 路径" />
+                        <button id="unlockGoBtn_${idx}" class="btn-primary btn-sm" onclick="decryptAccount(${idx})">开始解密</button>
+                      </div>
+                      <label style="font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+                        <input id="rememberKey_${idx}" type="checkbox" checked /> 记住密钥（以后手机迁移新记录后可直接点「一键同步」）
+                      </label>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            `;
+          }).join("");
+        } else {
+          desktopList.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:8px 0;">未检测到本机电脑版微信记录，请确认已安装并登录电脑版微信（macOS 需先授予终端「完全磁盘访问权限」）。</div>';
+        }
+
+        // 3. 备选区：已有 iPhone 备份
+        const backupSection = document.getElementById("backupSection");
+        const backupList = document.getElementById("backupList");
+        if (data.backup_sources && data.backup_sources.length) {
+          backupSection.classList.remove("hidden");
+          backupList.innerHTML = data.backup_sources.map(b => `
+            <div class="ready-item" style="margin-top:0;">
+              <div class="ready-info">
+                <div class="ready-title" style="font-size:13.5px;"><span class="ready-title-text">${escapeHtml(b.title)}</span></div>
+                <div class="ready-sub">${escapeHtml(b.subtitle)}</div>
+              </div>
+              <button class="btn-secondary btn-sm" onclick="quickConnect('ios_backup', '${escapeAttr(b.path)}')">直接打开</button>
+            </div>
+          `).join("");
+        } else {
+          backupSection.classList.add("hidden");
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    let pickingForIdx = -1;
+
+    function toggleAccountDrawer(idx) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const drawer = document.getElementById(`accDrawer_${idx}`);
+      const btn = document.getElementById(`toggleBtn_${idx}`);
+      const willOpen = drawer.classList.contains("hidden");
+
+      document.querySelectorAll(".account-card").forEach(c => c.classList.remove("open"));
+      document.querySelectorAll(".account-drawer").forEach(d => d.classList.add("hidden"));
+      document.querySelectorAll("[id^='toggleBtn_']").forEach(b => {
+        if (b.textContent === "收起") b.textContent = "点击操作";
+      });
+
+      if (willOpen) {
+        card.classList.add("open");
+        drawer.classList.remove("hidden");
+        if (btn && btn.textContent === "点击操作") btn.textContent = "收起";
+        const inp = document.getElementById(`keyInput_${idx}`);
+        if (inp) setTimeout(() => inp.focus(), 50);
+      }
+    }
+
+    function showAccountDone(idx, chatCount, label) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const drawer = document.getElementById(`accDrawer_${idx}`);
+      const banner = document.getElementById(`accDone_${idx}`);
+      const statusBox = document.getElementById(`accStatus_${idx}`);
+      if (card) card.classList.add("open");
+      if (drawer) drawer.classList.remove("hidden");
+      if (statusBox) statusBox.classList.add("hidden");
+      if (banner) {
+        banner.classList.remove("hidden");
+        banner.innerHTML = `
+          <span>✅ 解密处理完成！共读取到 <b>${chatCount}</b> 个会话</span>
+          <button class="btn-primary btn-sm" onclick="enterWorkspace('${escapeAttr(label)}')">进入详情页查看 →</button>
+        `;
+      }
+    }
+
+    function oneClickUnlock(idx) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const drawer = document.getElementById(`accDrawer_${idx}`);
+      document.querySelectorAll(".account-card").forEach(c => c.classList.remove("open"));
+      document.querySelectorAll(".account-drawer").forEach(d => d.classList.add("hidden"));
+      if (card) card.classList.add("open");
+      if (drawer) drawer.classList.remove("hidden");
+      autoUnlockAccount(idx);
+    }
+
+    async function autoUnlockAccount(idx) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const source_dir = card ? card.dataset.path : "";
+      const cipher_version = card ? (card.dataset.ver || "auto") : "auto";
+      const btn = document.getElementById(`autoUnlockBtn_${idx}`);
+      const topBtn = document.getElementById(`toggleBtn_${idx}`);
+      const statusBox = document.getElementById(`accStatus_${idx}`);
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ 正在自动检测系统并安全取密..."; }
+      if (topBtn && !topBtn.textContent.includes("同步")) { topBtn.disabled = true; topBtn.textContent = "⏳ 处理中..."; }
+      if (statusBox) statusBox.classList.add("hidden");
+      if (currentPlatform === "Darwin") {
+        showToast("正在执行 macOS 安全取密：微信将临时退出并重启一次（不会退出账号），请稍候...");
+      }
+      try {
+        const res = await fetch("/api/auto-unlock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir, cipher_version, auto_extract: true }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast(`自动解锁成功！共读取 ${data.chat_count} 个会话`);
+          showAccountDone(idx, data.chat_count, data.source_label);
+          return;
+        }
+        if (statusBox) {
+          statusBox.classList.remove("hidden");
+          const macEnv = data.mac_env || null;
+          const envBadge = macEnv
+            ? `<div style="font-size:12px;color:${macEnv.ready ? '#047857' : '#92400e'};margin-top:4px;">环境自检：${escapeHtml(macEnv.summary || "")}</div>`
+            : "";
+          const macActionHtml = data.needs_mac_helper
+            ? `
+              <div style="margin-top:10px;padding:11px 13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;display:flex;flex-direction:column;gap:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                  <div style="min-width:0;">
+                    <div style="font-weight:600;color:#111827;">方案 1：安全提取本机 Mac 微信密钥（推荐）</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:2px;">基于私有调试副本捕获主密钥：<b>不改原版微信、无需 sudo、无需关 SIP、无需重新扫码</b>（仅需临时退出一次桌面微信，首次约 1 分钟）。</div>
+                    ${envBadge}
+                  </div>
+                  <div style="display:flex;gap:8px;flex-shrink:0;">
+                    <button id="macExtractBtn_${idx}" class="btn-primary btn-sm" onclick="macExtractAndConnect(${idx})">🔐 一键安全取密</button>
+                    <button class="btn-secondary btn-sm" onclick="launchMacWizard(${idx})">🚀 终端向导</button>
+                  </div>
+                </div>
+              </div>
+            `
+            : "";
+          let fallbackHtml = "";
+          if (data.has_backup_fallback && data.backup_fallback) {
+            const b = data.backup_fallback;
+            fallbackHtml = `
+              <div style="margin-top:8px;padding:10px 12px;background:#f4fdf7;border:1px solid var(--primary-border);border-radius:9px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                <div style="min-width:0;">
+                  <div style="font-weight:600;color:#047857;">方案 2：直接免密查看已有备份</div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">检测到本机已有现成备份（${escapeHtml(b.title)}），无需密钥可立刻打开。</div>
+                </div>
+                <button class="btn-soft btn-sm" onclick="quickConnect('ios_backup', '${escapeAttr(b.path)}')">直接免密打开 →</button>
+              </div>
+            `;
+          }
+          statusBox.innerHTML = `
+            <div style="font-weight:600;color:#92400e;">⚠️ ${escapeHtml(data.message || "未能自动完成解锁")}</div>
+            ${macActionHtml}
+            ${fallbackHtml}
+            <div style="margin-top:8px;font-size:12px;color:var(--muted);">如已在其他工具中导出过 <code>all_keys.json</code>，也可直接点下方「📂 导入密钥文件」。</div>
+          `;
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "⚡ 一键安全取密并读取"; }
+        if (topBtn && !topBtn.textContent.includes("同步")) { topBtn.disabled = false; topBtn.textContent = "⚡ 一键安全取密"; }
+      }
+    }
+
+    async function macExtractAndConnect(idx) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const source_dir = card ? card.dataset.path : "";
+      const btn = document.getElementById(`macExtractBtn_${idx}`);
+      if (!source_dir) {
+        showToast("未找到微信数据目录", true);
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ 安全取密中（约1分钟）..."; }
+      showToast("正在执行环境自检与私有调试副本安全取密，请稍候（桌面微信会临时退出）...");
+      try {
+        const res = await fetch("/api/mac-extract-key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir, quit_wechat: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "macOS 安全取密失败");
+        showToast(`安全取密并解锁成功！共读取 ${data.chat_count} 个会话`);
+        showAccountDone(idx, data.chat_count, data.source_label);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔐 一键安全取密"; }
+      }
+    }
+
+    async function launchMacWizard(idx) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const source_dir = card ? card.dataset.path : "";
+      const cipher_version = card ? (card.dataset.ver || "auto") : "auto";
+      try {
+        const res = await fetch("/api/launch-mac-key-wizard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir, cipher_version }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "启动向导失败");
+        showToast(data.message || "已启动取密向导");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function autoFindKeyFiles(idx) {
+      showToast("正在扫描桌面、下载目录和工具目录中的密钥文件...");
+      try {
+        const res = await fetch("/api/find-key-files");
+        const data = await res.json();
+        const box = document.getElementById(`foundKeys_${idx}`);
+        if (!data.items || !data.items.length) {
+          box.classList.add("hidden");
+          showToast("未在常见目录找到 all_keys.json，可按下方提示提取或点「选择 all_keys.json」", true);
+          return;
+        }
+        if (data.items.length === 1) {
+          document.getElementById(`keyInput_${idx}`).value = data.items[0].path;
+          box.classList.add("hidden");
+          showToast(`已自动找到并填入：${data.items[0].name}，点击「开始解密」即可！`);
+          return;
+        }
+        box.classList.remove("hidden");
+        box.innerHTML = '<span style="font-size:12px;color:var(--muted);">找到以下密钥文件（点选填入）：</span>' +
+          data.items.map(it => `<button class="btn-soft btn-sm" onclick="fillKeyInput(${idx}, '${escapeAttr(it.path)}')">${escapeHtml(it.name)}</button>`).join("");
+        showToast(`共找到 ${data.items.length} 个密钥文件，请点选`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function fillKeyInput(idx, val) {
+      document.getElementById(`keyInput_${idx}`).value = val;
+      showToast("已填入密钥文件，点击「开始解密」即可");
+    }
+
+    function pickKeyFile(idx) {
+      pickingForIdx = idx;
+      const picker = document.getElementById("keyFilePicker");
+      picker.value = "";
+      picker.click();
+    }
+
+    function handleKeyFilePicked(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file || pickingForIdx < 0) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "").trim();
+        document.getElementById(`keyInput_${pickingForIdx}`).value = text;
+        showToast(`已读取 ${file.name}，点击「开始解密」即可！`);
+      };
+      reader.readAsText(file);
+    }
+
+    async function copyCmd(cmd) {
+      try {
+        await navigator.clipboard.writeText(cmd);
+        showToast(`已复制命令：${cmd}`);
+      } catch {
+        showToast(`请手动复制：${cmd}`);
+      }
+    }
+
+    async function decryptAccount(idx) {
+      const card = document.getElementById(`accCard_${idx}`);
+      const source_dir = card ? card.dataset.path : "";
+      const cipher_version = card ? (card.dataset.ver || "auto") : "auto";
+      const key_input = document.getElementById(`keyInput_${idx}`).value.trim();
+      const remember_key = document.getElementById(`rememberKey_${idx}`).checked;
+      if (!source_dir || !key_input) {
+        showToast("请先粘贴密钥，或点上方按钮查找/选择密钥文件", true);
+        return;
+      }
+      const goBtn = document.getElementById(`unlockGoBtn_${idx}`);
+      if (goBtn) { goBtn.disabled = true; goBtn.textContent = "解密中..."; }
+      showToast("正在本地离线解密，请稍候...");
+      try {
+        const res = await fetch("/api/decrypt-and-connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir, key_input, cipher_version, remember_key }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "解密失败");
+        showToast(`解密完成，共读取 ${data.chat_count} 个会话！`);
+        showAccountDone(idx, data.chat_count, data.source_label);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        if (goBtn) { goBtn.disabled = false; goBtn.textContent = "开始解密"; }
+      }
+    }
+
+    async function syncSaved(idx, source_dir) {
+      showToast("正在使用已记住的密钥同步最新记录，请稍候...");
+      try {
+        const res = await fetch("/api/sync-saved", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "同步失败");
+        showToast(`同步完成，共读取 ${data.chat_count} 个会话`);
+        showAccountDone(idx, data.chat_count, data.source_label);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function winAutoConnect(idx, source_dir) {
+      showToast("正在自动读取 Windows 微信密钥并解密，请稍候...");
+      try {
+        const res = await fetch("/api/win-auto-connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "自动读取失败");
+        showToast(`自动解密完成，共读取 ${data.chat_count} 个会话`);
+        showAccountDone(idx, data.chat_count, data.source_label);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function quickConnect(source_type, target) {
+      showToast("正在读取会话列表，请稍候...");
+      try {
+        const res = await fetch("/api/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_type, target }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "连接失败");
+        showToast(`读取成功，共 ${data.chat_count} 个会话`);
+        enterWorkspace(data.source_label);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function connectAdvanced() {
+      const type = document.getElementById("advSourceType").value;
+      const target = document.getElementById("advSourceTarget").value.trim();
+      quickConnect(type, target);
+    }
+
+    async function connectDemo() {
+      try {
+        const res = await fetch("/api/connect-demo", { method: "POST", body: "{}" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "加载示例失败");
+        showToast("已进入示例工作台，可自由试用筛选与导出！");
+        enterWorkspace("内置示例数据");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function decryptAndConnect() {
+      const source_dir = document.getElementById("decryptSrcDir").value.trim();
+      const key_input = document.getElementById("decryptKey").value.trim();
+      const cipher_version = document.getElementById("decryptVersion").value;
+      const remember_key = document.getElementById("rememberKey").checked;
+      if (!source_dir || !key_input) {
+        showToast("请填写电脑微信目录和密钥", true);
+        return;
+      }
+      showToast("正在本地离线解密，请稍候...");
+      try {
+        const res = await fetch("/api/decrypt-and-connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_dir, key_input, cipher_version, remember_key }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "解密失败");
+        showToast(`解锁成功，共读取 ${data.chat_count} 个会话`);
+        enterWorkspace(data.source_label);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function setChatType(type, btn) {
+      currentChatType = type;
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadChats();
+    }
+
+    async function loadChats() {
+      const q = document.getElementById("chatSearch").value.trim();
+      const hideSys = document.getElementById("hideSystemAccounts").checked ? "1" : "0";
+      try {
+        const res = await fetch(`/api/chats?type=${encodeURIComponent(currentChatType)}&q=${encodeURIComponent(q)}&hide_system=${hideSys}`);
+        const data = await res.json();
+        if (!res.ok) return;
+        document.getElementById("chatCount").textContent = `${data.total} 个会话`;
+        const list = document.getElementById("chatList");
+        if (!data.items.length) {
+          list.innerHTML = '<div class="empty">没有匹配的群聊或好友</div>';
+          return;
+        }
+        list.innerHTML = data.items.map(c => {
+          const title = (c.remark && c.nickname && c.remark !== c.nickname)
+            ? `${c.remark}（${c.nickname}）`
+            : (c.name || c.chat_id);
+          return `
+            <div class="chat-item ${c.chat_id === selectedChatId ? "active" : ""}" title="${escapeAttr(title + " (" + c.chat_id + ")")}" onclick="selectChat('${escapeAttr(c.chat_id)}', '${escapeAttr(title)}')">
+              <div style="min-width:0;">
+                <div class="chat-name">${escapeHtml(title)}</div>
+                <div class="chat-meta">${c.message_count ? c.message_count + " 条" : ""}${c.last_time_str ? " · " + c.last_time_str : ""}</div>
+              </div>
+              <span class="tag ${c.chat_type === "group" ? "tag-group" : "tag-person"}">${c.chat_type === "group" ? "群聊" : "好友"}</span>
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        showToast("读取会话失败：" + err.message, true);
+      }
+    }
+
+    function selectChat(chatId, chatName) {
+      selectedChatId = chatId;
+      selectedChatName = chatName;
+      document.getElementById("selectedChatTitle").textContent = chatName;
+      document.getElementById("selectedChatSub").textContent = "默认聚焦聊天内容；需要筛选或导出时可点击右侧按钮展开";
+      document.getElementById("senderFilter").value = "";
+      updateSearchBadge();
+      loadChats();
+      loadPreview();
+    }
+
+    function updateSearchBadge() {
+      const btn = document.getElementById("toggleSearchBtn");
+      const drawer = document.getElementById("searchDrawer");
+      if (!btn || !drawer) return;
+      let count = 0;
+      if (document.getElementById("startDate").value) count++;
+      if (document.getElementById("endDate").value) count++;
+      if (document.getElementById("senderFilter").value.trim()) count++;
+      if (document.getElementById("keywordFilter").value.trim()) count++;
+      if (document.getElementById("textOnly").checked) count++;
+      const isOpen = !drawer.classList.contains("hidden");
+      const arrow = isOpen ? "▴" : "▾";
+      btn.textContent = count > 0 ? `🔍 搜索筛选 (${count}) ${arrow}` : `🔍 搜索筛选 ${arrow}`;
+      btn.classList.toggle("active", isOpen || count > 0);
+    }
+
+    function toggleWorkspaceDrawer(kind) {
+      const isSearch = kind === "search";
+      const target = document.getElementById(isSearch ? "searchDrawer" : "toolsDrawer");
+      const btn = document.getElementById(isSearch ? "toggleSearchBtn" : "toggleToolsBtn");
+      if (!target || !btn) return;
+      const willOpen = target.classList.contains("hidden");
+      target.classList.toggle("hidden", !willOpen);
+      if (isSearch) {
+        updateSearchBadge();
+        if (willOpen) {
+          const kw = document.getElementById("keywordFilter");
+          if (kw) setTimeout(() => kw.focus(), 40);
+        }
+      } else {
+        btn.textContent = willOpen ? "📦 导出工具 ▴" : "📦 导出工具 ▾";
+        btn.classList.toggle("active", willOpen);
+      }
+    }
+
+    function resetFilters() {
+      document.getElementById("startDate").value = "";
+      document.getElementById("endDate").value = "";
+      document.getElementById("senderFilter").value = "";
+      document.getElementById("keywordFilter").value = "";
+      document.getElementById("excludeSystem").checked = true;
+      document.getElementById("textOnly").checked = false;
+      updateSearchBadge();
+      loadPreview();
+    }
+
+    function currentFilterPayload() {
+      return {
+        chat_id: selectedChatId,
+        start_date: document.getElementById("startDate").value,
+        end_date: document.getElementById("endDate").value,
+        sender: document.getElementById("senderFilter").value.trim(),
+        keyword: document.getElementById("keywordFilter").value.trim(),
+        exclude_system: document.getElementById("excludeSystem").checked,
+        text_only: document.getElementById("textOnly").checked,
+      };
+    }
+
+    async function loadPreview() {
+      updateSearchBadge();
+      if (!selectedChatId) return;
+      try {
+        const res = await fetch("/api/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...currentFilterPayload(), limit: 120 }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "预览失败");
+
+        const st = data.stats;
+        document.getElementById("statTotal").textContent = st.total_messages;
+        document.getElementById("statDays").textContent = st.active_days;
+        document.getElementById("statFirst").textContent = st.first_time_str;
+        document.getElementById("statLast").textContent = st.last_time_str;
+
+        const dl = document.getElementById("speakerOptions");
+        dl.innerHTML = (data.speakers || []).map(s => `<option value="${escapeAttr(s)}"></option>`).join("");
+
+        const curSender = document.getElementById("senderFilter").value.trim();
+        const sb = document.getElementById("speakersBar");
+        if (st.top_speakers && st.top_speakers.length > 0) {
+          sb.innerHTML = `<span style="font-size:12px;color:var(--muted);">谁说话最多（点选只看 TA）：</span>` +
+            st.top_speakers.slice(0, 6).map(sp =>
+              `<span class="speaker-chip ${curSender === sp.name ? "active" : ""}" onclick="filterBySpeaker('${escapeAttr(sp.name)}')">${escapeHtml(sp.name)} · ${sp.count}条 (${sp.ratio}%)</span>`
+            ).join("");
+        } else {
+          sb.innerHTML = "";
+        }
+
+        const list = document.getElementById("previewList");
+        const ms = data.media_status || {};
+        const syncBtn = document.getElementById("syncMediaBtn");
+        if (syncBtn) {
+          syncBtn.classList.toggle("hidden", !(ms.has_account_root && !ms.has_voice_db));
+        }
+
+        if (!data.messages.length) {
+          list.innerHTML = '<div class="empty">当前筛选条件下没有聊天记录</div>';
+          return;
+        }
+        const tip = data.truncated
+          ? `<div style="text-align:center;font-size:12px;color:var(--muted);">预览最新 ${data.messages.length} 条，导出时会包含全部 ${st.total_messages} 条</div>`
+          : "";
+        list.innerHTML = tip + data.messages.map((m, idx) => `
+          <div class="bubble-row ${m.is_self ? "self" : "other"}">
+            <div class="bubble-meta">${escapeHtml(m.sender)} · ${escapeHtml(m.time)}</div>
+            <div class="bubble-body">${renderBubbleBody(m, idx)}${m.quote ? `<div class="bubble-quote">引用：${escapeHtml(m.quote)}</div>` : ""}</div>
+          </div>
+        `).join("");
+        list.scrollTop = list.scrollHeight;
+        hydratePreviewImages();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function buildMediaQuery(media) {
+      const params = new URLSearchParams();
+      if (!media) return "";
+      Object.entries(media).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") {
+          params.set(k === "timestamp" ? "ts" : k, String(v));
+        }
+      });
+      return params.toString();
+    }
+
+    function renderBubbleBody(m, idx) {
+      if (m.msg_type === "image" && m.media && (m.media.file_md5 || m.media.xml_md5 || m.media.local_id)) {
+        const qs = buildMediaQuery(m.media);
+        return `
+          <div class="bubble-img-wrap">
+            <img class="bubble-img hidden" data-media-src="/api/media/image?${escapeAttr(qs)}" alt="图片" onclick="openImageModal(this.src)" />
+            <span class="bubble-img-fallback">${escapeHtml(m.content || "[图片]")}</span>
+          </div>
+        `;
+      }
+      if (m.msg_type === "voice" && m.media) {
+        const qs = buildMediaQuery(m.media);
+        return `
+          <div class="bubble-voice-box" id="voiceBox_${idx}">
+            <span>🎙️ ${escapeHtml(m.content || "[语音]")}</span>
+            <button class="bubble-voice-btn" onclick="playVoice(${idx}, '${escapeAttr(qs)}', this)">▶ 播放</button>
+          </div>
+        `;
+      }
+      if (m.msg_type === "video" && m.media && (m.media.file_md5 || m.media.xml_md5 || m.media.local_id)) {
+        const qs = buildMediaQuery(m.media);
+        return `
+          <div class="bubble-video-card" id="videoBox_${idx}">
+            <img class="bubble-video-thumb hidden" data-media-src="/api/media/video-thumb?${escapeAttr(qs)}" alt="视频封面" onclick="playVideo(${idx}, '${escapeAttr(qs)}')" />
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>🎬 ${escapeHtml(m.content || "[视频]")}</span>
+              <button class="bubble-voice-btn" onclick="playVideo(${idx}, '${escapeAttr(qs)}', this)">▶ 播放视频</button>
+            </div>
+          </div>
+        `;
+      }
+      return escapeHtml(m.content);
+    }
+
+    async function hydratePreviewImages() {
+      const imgs = Array.from(document.querySelectorAll(".bubble-img[data-media-src], .bubble-video-thumb[data-media-src]"));
+      for (const img of imgs) {
+        const url = img.getAttribute("data-media-src");
+        if (!url) continue;
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const blob = await res.blob();
+            img.src = URL.createObjectURL(blob);
+            img.classList.remove("hidden");
+            const fb = img.nextElementSibling;
+            if (fb) fb.classList.add("hidden");
+          } else {
+            const err = await res.json().catch(() => ({}));
+            if (err.code === "needs_v2_key") {
+              document.getElementById("v2KeyBar").classList.remove("hidden");
+              const fb = img.nextElementSibling;
+              if (fb) fb.textContent = "[图片 · 需 V2 密钥解锁]";
+            }
+          }
+        } catch {
+          // 保持占位文本
+        }
+      }
+    }
+
+    async function playVoice(idx, qs, btn) {
+      const box = document.getElementById(`voiceBox_${idx}`);
+      if (!box) return;
+      btn.disabled = true;
+      btn.textContent = "加载中...";
+      try {
+        const res = await fetch(`/api/media/voice?${qs}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (err.code === "needs_media_sync") {
+            const syncBtn = document.getElementById("syncMediaBtn");
+            if (syncBtn) syncBtn.classList.remove("hidden");
+          }
+          throw new Error(err.error || "未能加载语音文件");
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        btn.outerHTML = `<audio class="bubble-audio" controls autoplay src="${url}"></audio>`;
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "▶ 重试";
+        showToast(err.message, true);
+      }
+    }
+
+    async function playVideo(idx, qs, btn) {
+      const box = document.getElementById(`videoBox_${idx}`);
+      if (!box) return;
+      if (btn) { btn.disabled = true; btn.textContent = "检查视频..."; }
+      try {
+        // 先探针检查文件是否存在，避免 <video> 静默失败
+        const probe = await fetch(`/api/media/video?${qs}`, { headers: { Range: "bytes=0-1" } });
+        if (!probe.ok) {
+          const err = await probe.json().catch(() => ({}));
+          throw new Error(err.error || "未找到该视频缓存");
+        }
+        box.innerHTML = `<video class="bubble-video" controls autoplay playsinline src="/api/media/video?${escapeAttr(qs)}"></video>`;
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = "▶ 播放视频"; }
+        showToast(err.message, true);
+      }
+    }
+
+    async function syncMediaDbs() {
+      const btn = document.getElementById("syncMediaBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ 正在同步媒体库..."; }
+      showToast("正在同步解密本机语音库（media_*.db）与图片索引，请稍候...");
+      try {
+        const res = await fetch("/api/media/sync-media", { method: "POST", body: "{}" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "同步媒体库失败");
+        showToast(`媒体库同步完成（处理 ${data.synced_count} 个库），正在刷新...`);
+        if (btn) btn.classList.add("hidden");
+        loadPreview();
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔄 同步语音与图片索引库"; }
+      }
+    }
+
+    async function autoDetectV2ImageKey() {
+      showToast("正在扫描本机 kvcomm 统计缓存自动推导 V2 图片密钥...");
+      try {
+        const res = await fetch("/api/media/auto-detect-v2-key", { method: "POST", body: "{}" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "自动探测未命中");
+        showToast("已自动推导出 V2 图片密钥，正在加载原图...");
+        document.getElementById("v2KeyBar").classList.add("hidden");
+        hydratePreviewImages();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function saveV2ImageKey() {
+      const key_or_uin = document.getElementById("v2KeyInput").value.trim();
+      if (!key_or_uin) {
+        showToast("请输入数字 UIN 或 16 位图片密钥", true);
+        return;
+      }
+      try {
+        const res = await fetch("/api/media/set-v2-key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key_or_uin }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "密钥校验失败");
+        showToast("V2 图片密钥验证通过，正在加载图片...");
+        document.getElementById("v2KeyBar").classList.add("hidden");
+        hydratePreviewImages();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function openImageModal(src) {
+      if (!src) return;
+      document.getElementById("imgModalEl").src = src;
+      document.getElementById("imgModal").classList.remove("hidden");
+    }
+
+    function closeImageModal() {
+      document.getElementById("imgModal").classList.add("hidden");
+      document.getElementById("imgModalEl").src = "";
+    }
+
+    let currentMainTab = "preview";
+
+    function switchMainTab(tab) {
+      currentMainTab = tab;
+      document.getElementById("tabPreviewBtn").classList.toggle("active", tab === "preview");
+      document.getElementById("tabAnalyticsBtn").classList.toggle("active", tab === "analytics");
+      document.getElementById("previewList").classList.toggle("hidden", tab !== "preview");
+      document.getElementById("analyticsPanel").classList.toggle("hidden", tab !== "analytics");
+      document.getElementById("downloadReportBtn").classList.toggle("hidden", tab !== "analytics");
+      if (tab === "analytics" && selectedChatId) {
+        loadAnalytics();
+      }
+    }
+
+    async function loadAnalytics() {
+      if (!selectedChatId) return;
+      const panel = document.getElementById("analyticsPanel");
+      panel.innerHTML = '<div class="empty">正在分析当前筛选范围内的聊天记录...</div>';
+      try {
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(currentFilterPayload()),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "分析失败");
+        const s = data.summary;
+        if (!s.total_messages) {
+          panel.innerHTML = '<div class="empty">当前筛选条件下没有可分析的消息</div>';
+          return;
+        }
+        const maxSp = Math.max(...data.speakers.map(x => x.count), 1);
+        const maxHr = Math.max(...data.hourly.map(x => x.count), 1);
+        panel.innerHTML = `
+          <div class="ana-card">
+            <div class="ana-title"><span>核心文字指标</span><span style="font-size:12px;color:var(--muted);">日均 ${s.avg_per_day} 条 · 总字数 ${s.total_chars} 字 · 平均 ${s.avg_chars} 字/条</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12.5px;">
+              ${data.type_distribution.map(t => `<span class="speaker-chip">${escapeHtml(t.label)}：${t.count} 条 (${t.ratio}%)</span>`).join("")}
+            </div>
+          </div>
+          <div class="ana-card">
+            <div class="ana-title"><span>发言人排行榜（Top 10）</span><span style="font-size:12px;color:var(--muted);">点击名字可只看 TA 的消息</span></div>
+            ${data.speakers.slice(0, 10).map(sp => `
+              <div class="bar-row" style="cursor:pointer;" onclick="jumpFilterSpeaker('${escapeAttr(sp.name)}')">
+                <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;" title="${escapeAttr(sp.name)}">${escapeHtml(sp.name)}</div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, Math.round(sp.count * 100 / maxSp))}%"></div></div>
+                <div style="text-align:right;color:var(--muted);">${sp.count}条 (${sp.ratio}%)</div>
+              </div>
+            `).join("")}
+          </div>
+          <div class="ana-card">
+            <div class="ana-title"><span>24 小时活跃时段分布</span><span style="font-size:12px;color:var(--muted);">最活跃日期：${data.top_days.slice(0, 3).map(d => d.date + '(' + d.count + '条)').join(' / ')}</span></div>
+            <div class="hour-chart">
+              ${data.hourly.map(h => `
+                <div class="hour-col" title="${h.hour}:00 - ${h.hour}:59 共 ${h.count} 条">
+                  <div class="hour-bar" style="height:${h.count ? Math.max(6, Math.round(h.count * 72 / maxHr)) : 2}px;opacity:${h.count ? 0.9 : 0.2};"></div>
+                  <div class="hour-lbl">${Number(h.hour) % 3 === 0 ? h.hour : ""}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div class="ana-card">
+            <div class="ana-title"><span>高频关键词（Top 25）</span><span style="font-size:12px;color:var(--muted);">点击任意词可直接定位相关聊天记录</span></div>
+            <div class="kw-cloud">
+              ${data.keywords.length ? data.keywords.map(k => `<span class="kw-chip" onclick="jumpFilterKeyword('${escapeAttr(k.word)}')">${escapeHtml(k.word)} · ${k.count}</span>`).join("") : '<span style="font-size:12.5px;color:var(--muted);">样本较少，暂无明显高频词</span>'}
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        panel.innerHTML = `<div class="empty">分析失败：${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function jumpFilterSpeaker(name) {
+      document.getElementById("senderFilter").value = name;
+      switchMainTab("preview");
+      loadPreview();
+    }
+
+    function jumpFilterKeyword(word) {
+      document.getElementById("keywordFilter").value = word;
+      switchMainTab("preview");
+      loadPreview();
+    }
+
+    async function downloadAnalysisReport() {
+      if (!selectedChatId) return;
+      try {
+        const res = await fetch("/api/export-report", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(currentFilterPayload()),
+        });
+        if (!res.ok) throw new Error("生成报告失败");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        const safeName = (selectedChatName || "wechat").replace(/[\\/:*?"<>|]/g, "_");
+        a.download = `${safeName}_分析报告.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(`已下载 ${a.download}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function filterBySpeaker(name) {
+      const input = document.getElementById("senderFilter");
+      input.value = input.value === name ? "" : name;
+      loadPreview();
+    }
+
+    function fmtDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function setQuickDays(days) {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - days);
+      document.getElementById("startDate").value = fmtDate(start);
+      document.getElementById("endDate").value = fmtDate(end);
+      loadPreview();
+    }
+
+    function setThisYear() {
+      const now = new Date();
+      document.getElementById("startDate").value = `${now.getFullYear()}-01-01`;
+      document.getElementById("endDate").value = fmtDate(now);
+      loadPreview();
+    }
+
+    function clearDates() {
+      document.getElementById("startDate").value = "";
+      document.getElementById("endDate").value = "";
+      loadPreview();
+    }
+
+    async function exportFile(format, mode) {
+      if (!selectedChatId) {
+        showToast("请先在左侧选择一个群聊或好友", true);
+        return;
+      }
+      try {
+        const res = await fetch("/api/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...currentFilterPayload(), format, mode }),
+        });
+        if (mode === "save") {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "保存失败");
+          showToast(`已导出 ${data.count} 条记录到：${data.saved_path}`);
+          return;
+        }
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.error || "导出失败");
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        const safeName = (selectedChatName || "wechat_export").replace(/[\\/:*?"<>|]/g, "_");
+        a.download = `${safeName}.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(`已开始下载 ${a.download}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeAttr(str) {
+      return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+    }
+
+    // 启动初始化：已连接则直接进工作台，否则自动扫描本机可用数据
+    fetch("/api/status").then(r => r.json()).then(st => {
+      if (st.connected) {
+        enterWorkspace(st.source_label);
+      } else {
+        runDiscovery();
+      }
+    }).catch(() => runDiscovery());
+  </script>
+</body>
+</html>
